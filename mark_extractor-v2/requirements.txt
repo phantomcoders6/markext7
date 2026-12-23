@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+google-genai
+openpyxl
+python-dotenv
+reportlab
+qrcode[pil]

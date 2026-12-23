@@ -1,0 +1,8 @@
+{
+  "name": "MarkFlow Studio Pro",
+  "short_name": "MarkFlow",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#d9e5df",
+  "theme_color": "#047857"
+}

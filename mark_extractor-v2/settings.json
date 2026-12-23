@@ -1,0 +1,10 @@
+{
+  "college_name": "KINGS COLLEGE OF ENGINEERING",
+  "department": "Computer Science & Engineering",
+  "subject_code": "CS-302",
+  "evaluator_name": "Faculty Evaluator",
+  "default_max_total": 100.0,
+  "pass_mark": 40.0,
+  "best_of_n": 0,
+  "question_max": {}
+}

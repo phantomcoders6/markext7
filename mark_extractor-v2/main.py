@@ -1,0 +1,520 @@
+import csv
+import json
+import os
+import uuid
+from datetime import datetime
+from io import BytesIO, StringIO
+from typing import Dict, List, Optional
+
+import qrcode
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from pydantic import BaseModel
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.platypus import Image as RLImage
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from extractor import extract_marks_from_image
+
+load_dotenv()
+
+app = FastAPI(title="MarkFlow Studio Pro v3")
+
+UPLOAD_DIR = os.path.join("static", "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+DATA_FILE = "records.json"
+SETTINGS_FILE = "settings.json"
+
+
+def load_json(path: str, default):
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return default
+    return default
+
+
+def save_json(path: str, data) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
+
+DEFAULT_SETTINGS = {
+    "college_name": "State University of Technology",
+    "department": "Computer Science & Engineering",
+    "subject_code": "CS-302",
+    "evaluator_name": "Faculty Evaluator",
+    "default_max_total": 100,
+    "pass_mark": 40,
+    "best_of_n": 0,  # 0 = sum all questions
+    "question_max": {},  # e.g. {"Q1": 10, "Q2": 10}
+}
+
+RECORDS: List[dict] = load_json(DATA_FILE, [])
+SETTINGS: dict = {**DEFAULT_SETTINGS, **load_json(SETTINGS_FILE, {})}
+LAST_DELETED: Optional[dict] = None
+
+
+def recompute(rec: dict) -> dict:
+    marks = {}
+    for k, v in (rec.get("marks") or {}).items():
+        key = str(k).strip()
+        if not key:
+            continue
+        marks[key] = round(float(v), 2)
+
+    best_n = int(SETTINGS.get("best_of_n") or 0)
+    sorted_scores = sorted(marks.values(), reverse=True)
+    if best_n > 0 and len(sorted_scores) > best_n:
+        calc_total = round(sum(sorted_scores[:best_n]), 2)
+        best_n_applied = True
+    else:
+        calc_total = round(sum(marks.values()), 2)
+        best_n_applied = False
+
+    written_total = round(float(rec.get("written_total", calc_total)), 2)
+
+    q_max = SETTINGS.get("question_max") or {}
+    over_marked = []
+    for q, score in marks.items():
+        if q in q_max and float(q_max[q]) > 0 and score > float(q_max[q]):
+            over_marked.append(f"{q} ({score}>{q_max[q]})")
+    max_total = float(SETTINGS.get("default_max_total") or 0)
+    if max_total > 0 and calc_total > max_total:
+        over_marked.append(f"Total ({calc_total}>{max_total})")
+
+    rec["marks"] = marks
+    rec["calculated_total"] = calc_total
+    rec["written_total"] = written_total
+    rec["mismatch"] = abs(calc_total - written_total) > 0.01
+    rec["over_marked"] = over_marked
+    rec["best_n_applied"] = best_n_applied
+    rec.setdefault("anomalies", [])
+    rec.setdefault("audit_log", [])
+    return rec
+
+
+class UpdateRecordIn(BaseModel):
+    roll_no: str
+    student_name: str = ""
+    subject: str = ""
+    session: str = "General"
+    written_total: float
+    marks: Dict[str, float]
+
+
+class SettingsIn(BaseModel):
+    college_name: str = ""
+    department: str = ""
+    subject_code: str = ""
+    evaluator_name: str = ""
+    default_max_total: float = 100
+    pass_mark: float = 40
+    best_of_n: int = 0
+    question_max: Dict[str, float] = {}
+
+
+@app.get("/")
+def serve_home():
+    return FileResponse("static/index.html")
+
+
+@app.get("/manifest.json")
+def serve_manifest():
+    return FileResponse("static/manifest.json", media_type="application/manifest+json")
+
+
+@app.get("/records")
+def get_records():
+    return {"records": RECORDS, "settings": SETTINGS}
+
+
+@app.get("/settings")
+def get_settings():
+    return {"settings": SETTINGS}
+
+
+@app.put("/settings")
+def update_settings(payload: SettingsIn):
+    global SETTINGS
+    SETTINGS = {**DEFAULT_SETTINGS, **payload.model_dump()}
+    save_json(SETTINGS_FILE, SETTINGS)
+    for i in range(len(RECORDS)):
+        RECORDS[i] = recompute(RECORDS[i])
+    save_json(DATA_FILE, RECORDS)
+    return {"status": "ok", "settings": SETTINGS, "records": RECORDS}
+
+
+@app.post("/scan")
+async def scan_sheet(
+    file: UploadFile = File(...),
+    session: str = Form("General"),
+):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Please upload an image file.")
+    image_bytes = await file.read()
+
+    ext = ".jpg"
+    if "png" in (file.content_type or ""):
+        ext = ".png"
+    elif "webp" in (file.content_type or ""):
+        ext = ".webp"
+    img_filename = f"{uuid.uuid4().hex}{ext}"
+    img_path = os.path.join(UPLOAD_DIR, img_filename)
+    with open(img_path, "wb") as f:
+        f.write(image_bytes)
+
+    try:
+        data = extract_marks_from_image(image_bytes, mime_type=file.content_type)
+        data["session"] = (session or "General").strip() or "General"
+        data["image_url"] = f"/static/uploads/{img_filename}"
+        data["scanned_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        data["edited"] = False
+        data = recompute(data)
+
+        data["audit_log"] = [
+            f"{data['scanned_at']} — Initial AI scan (Total: {data['calculated_total']})"
+        ]
+
+        dup_indices = [
+            i for i, r in enumerate(RECORDS)
+            if r.get("roll_no", "").strip().lower() == data["roll_no"].strip().lower()
+            and r.get("session", "General") == data["session"]
+        ]
+        RECORDS.append(data)
+        save_json(DATA_FILE, RECORDS)
+        return {
+            "status": "ok",
+            "record": data,
+            "index": len(RECORDS) - 1,
+            "duplicate": len(dup_indices) > 0,
+            "duplicate_count": len(dup_indices),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/records/{index}")
+def update_record(index: int, payload: UpdateRecordIn):
+    if not (0 <= index < len(RECORDS)):
+        raise HTTPException(status_code=404, detail="Record not found.")
+    rec = RECORDS[index]
+    old_total = rec.get("calculated_total", 0)
+    rec["roll_no"] = payload.roll_no.strip() or "UNKNOWN"
+    rec["student_name"] = payload.student_name.strip()
+    rec["subject"] = payload.subject.strip()
+    rec["session"] = payload.session.strip() or "General"
+    rec["written_total"] = payload.written_total
+    rec["marks"] = payload.marks
+    rec = recompute(rec)
+    rec["edited"] = True
+    rec["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    rec.setdefault("audit_log", []).append(
+        f"{rec['updated_at']} — Edited by {SETTINGS.get('evaluator_name', 'Evaluator')} "
+        f"(Total: {old_total} -> {rec['calculated_total']})"
+    )
+    RECORDS[index] = rec
+    save_json(DATA_FILE, RECORDS)
+    return {"status": "updated", "record": rec, "index": index}
+
+
+@app.delete("/delete/{index}")
+def delete_record(index: int):
+    global LAST_DELETED
+    if 0 <= index < len(RECORDS):
+        removed = RECORDS.pop(index)
+        LAST_DELETED = {"record": removed, "index": index}
+        save_json(DATA_FILE, RECORDS)
+        return {"status": "deleted", "removed": removed}
+    raise HTTPException(status_code=404, detail="Record not found.")
+
+
+@app.post("/undo-delete")
+def undo_delete():
+    global LAST_DELETED
+    if not LAST_DELETED:
+        raise HTTPException(status_code=404, detail="Nothing to undo.")
+    idx = min(LAST_DELETED["index"], len(RECORDS))
+    RECORDS.insert(idx, LAST_DELETED["record"])
+    restored = LAST_DELETED["record"]
+    LAST_DELETED = None
+    save_json(DATA_FILE, RECORDS)
+    return {"status": "restored", "record": restored, "index": idx}
+
+
+@app.post("/clear")
+def clear_records():
+    global LAST_DELETED
+    RECORDS.clear()
+    LAST_DELETED = None
+    save_json(DATA_FILE, RECORDS)
+    return {"status": "cleared"}
+
+
+def filter_by_session(session: str) -> List[dict]:
+    if not session or session == "__ALL__":
+        return RECORDS
+    return [r for r in RECORDS if r.get("session", "General") == session]
+
+
+@app.get("/export")
+@app.get("/export/xlsx")
+def export_excel(session: str = "__ALL__"):
+    items = filter_by_session(session)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Extracted Marks"
+
+    headers = [
+        "S.No", "Session", "Roll No", "Student Name", "Subject",
+        "Written Total", "Calculated Total", "Status", "Over-Marked",
+        "Anomalies", "Marks Breakdown"
+    ]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="047857", end_color="047857", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True, size=11)
+    mismatch_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+    ok_fill = PatternFill(start_color="D1FAE5", end_color="D1FAE5", fill_type="solid")
+    thin_border = Border(
+        left=Side(style="thin", color="CBD5E1"),
+        right=Side(style="thin", color="CBD5E1"),
+        top=Side(style="thin", color="CBD5E1"),
+        bottom=Side(style="thin", color="CBD5E1"),
+    )
+
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = thin_border
+
+    for idx, rec in enumerate(items, start=1):
+        status = "MISMATCH" if rec.get("mismatch") else "OK"
+        over = ", ".join(rec.get("over_marked") or []) or "-"
+        anoms = ", ".join(rec.get("anomalies") or []) or "-"
+        breakdown = ", ".join(f"{k}: {v}" for k, v in (rec.get("marks") or {}).items())
+        ws.append([
+            idx,
+            rec.get("session", "General"),
+            rec.get("roll_no", ""),
+            rec.get("student_name", ""),
+            rec.get("subject", ""),
+            rec.get("written_total", 0),
+            rec.get("calculated_total", 0),
+            status,
+            over,
+            anoms,
+            breakdown,
+        ])
+        row_num = idx + 1
+        row_fill = mismatch_fill if rec.get("mismatch") else ok_fill
+        for col_idx in range(1, len(headers) + 1):
+            c = ws.cell(row=row_num, column=col_idx)
+            c.border = thin_border
+            if col_idx == 8:
+                c.fill = row_fill
+                c.font = Font(bold=True, color="991B1B" if rec.get("mismatch") else "065F46")
+                c.alignment = Alignment(horizontal="center")
+
+    col_widths = [7, 16, 16, 20, 18, 14, 16, 12, 18, 28, 36]
+    for i, width in enumerate(col_widths, start=1):
+        ws.column_dimensions[chr(64 + i)].width = width
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=MarkFlow_Marks.xlsx"},
+    )
+
+
+@app.get("/export/csv")
+def export_csv(session: str = "__ALL__"):
+    items = filter_by_session(session)
+    sio = StringIO()
+    writer = csv.writer(sio)
+    writer.writerow([
+        "S.No", "Session", "Roll No", "Student Name", "Subject",
+        "Written Total", "Calculated Total", "Status", "Over-Marked",
+        "Anomalies", "Marks Breakdown"
+    ])
+    for idx, rec in enumerate(items, start=1):
+        breakdown = "; ".join(f"{k}={v}" for k, v in (rec.get("marks") or {}).items())
+        over = "; ".join(rec.get("over_marked") or [])
+        anoms = "; ".join(rec.get("anomalies") or [])
+        writer.writerow([
+            idx, rec.get("session", "General"), rec.get("roll_no", ""),
+            rec.get("student_name", ""), rec.get("subject", ""),
+            rec.get("written_total", 0), rec.get("calculated_total", 0),
+            "MISMATCH" if rec.get("mismatch") else "OK", over, anoms, breakdown,
+        ])
+    buf = BytesIO(sio.getvalue().encode("utf-8-sig"))
+    return StreamingResponse(
+        buf,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=MarkFlow_Marks.csv"},
+    )
+
+
+@app.get("/export/json")
+def export_json(session: str = "__ALL__"):
+    items = filter_by_session(session)
+    buf = BytesIO(json.dumps(items, indent=2).encode("utf-8"))
+    return StreamingResponse(
+        buf,
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=MarkFlow_Marks.json"},
+    )
+
+
+@app.get("/export/pdf")
+def export_pdf(session: str = "__ALL__"):
+    items = filter_by_session(session)
+    buf = BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=26, rightMargin=26, topMargin=24, bottomMargin=24)
+    styles = getSampleStyleSheet()
+    college_style = ParagraphStyle("College", parent=styles["Heading1"], textColor=colors.HexColor("#064E3B"), fontSize=17, spaceAfter=2)
+    dept_style = ParagraphStyle("Dept", parent=styles["Normal"], textColor=colors.HexColor("#047857"), fontSize=10, spaceAfter=4)
+    sub_style = ParagraphStyle("Sub", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=8.5, spaceAfter=12)
+
+    elements = [
+        Paragraph(SETTINGS.get("college_name") or "MarkFlow Studio Pro", college_style),
+        Paragraph(f"{SETTINGS.get('department', '')} &bull; Subject: {SETTINGS.get('subject_code', '')} &bull; Session: {'All Sessions' if session == '__ALL__' else session}", dept_style),
+        Paragraph(f"Generated on {datetime.now().strftime('%d %b %Y, %I:%M %p')} &bull; Total Records: {len(items)} &bull; Evaluator: {SETTINGS.get('evaluator_name', '')}", sub_style),
+    ]
+
+    data = [["#", "Roll No", "Student Name", "Session", "Written", "Calculated", "Status", "Marks Breakdown"]]
+    for idx, rec in enumerate(items, start=1):
+        breakdown = ", ".join(f"{k}: {v}" for k, v in (rec.get("marks") or {}).items())
+        data.append([
+            str(idx),
+            rec.get("roll_no", ""),
+            rec.get("student_name", "-") or "-",
+            rec.get("session", "General"),
+            str(rec.get("written_total", 0)),
+            str(rec.get("calculated_total", 0)),
+            "MISMATCH" if rec.get("mismatch") else "OK",
+            breakdown,
+        ])
+
+    tbl = Table(data, colWidths=[24, 78, 120, 80, 52, 60, 66, 300], repeatRows=1)
+    style_cmds = [
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#047857")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, 0), 9),
+        ("FONTSIZE", (0, 1), (-1, -1), 8),
+        ("ALIGN", (0, 0), (0, -1), "CENTER"),
+        ("ALIGN", (4, 0), (6, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F1F5F3")]),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]
+    for row_idx, rec in enumerate(items, start=1):
+        if rec.get("mismatch"):
+            style_cmds.append(("BACKGROUND", (6, row_idx), (6, row_idx), colors.HexColor("#FEE2E2")))
+            style_cmds.append(("TEXTCOLOR", (6, row_idx), (6, row_idx), colors.HexColor("#991B1B")))
+        else:
+            style_cmds.append(("BACKGROUND", (6, row_idx), (6, row_idx), colors.HexColor("#D1FAE5")))
+            style_cmds.append(("TEXTCOLOR", (6, row_idx), (6, row_idx), colors.HexColor("#065F46")))
+
+    tbl.setStyle(TableStyle(style_cmds))
+    elements.append(tbl)
+    elements.append(Spacer(1, 24))
+    elements.append(Paragraph(f"Verified &amp; Signed by: _________________________ ({SETTINGS.get('evaluator_name', 'Evaluator')})", sub_style))
+    doc.build(elements)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": "attachment; filename=MarkFlow_Report.pdf"},
+    )
+
+
+@app.get("/export/student/{index}/pdf")
+def export_student_pdf(index: int):
+    if not (0 <= index < len(RECORDS)):
+        raise HTTPException(status_code=404, detail="Record not found.")
+    rec = RECORDS[index]
+    buf = BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
+    styles = getSampleStyleSheet()
+    title_s = ParagraphStyle("T", parent=styles["Heading1"], textColor=colors.HexColor("#064E3B"), fontSize=18, spaceAfter=4)
+    sub_s = ParagraphStyle("S", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=10, spaceAfter=14)
+
+    elements = [
+        Paragraph(SETTINGS.get("college_name") or "MarkFlow Studio Pro", title_s),
+        Paragraph(f"Individual Student Mark Slip &bull; {SETTINGS.get('department', '')}", sub_s),
+        Paragraph(f"<b>Roll No:</b> {rec.get('roll_no', '')} &nbsp;&nbsp; <b>Name:</b> {rec.get('student_name', '-') or '-'} &nbsp;&nbsp; <b>Subject:</b> {rec.get('subject', '-') or '-'}", styles["Normal"]),
+        Paragraph(f"<b>Session:</b> {rec.get('session', 'General')} &nbsp;&nbsp; <b>Scanned:</b> {rec.get('scanned_at', '-')}", sub_s),
+    ]
+
+    q_data = [["Question", "Marks Awarded"]]
+    for k, v in (rec.get("marks") or {}).items():
+        q_data.append([str(k), str(v)])
+    q_data.append(["Written Total", str(rec.get("written_total", 0))])
+    q_data.append(["Calculated Total", str(rec.get("calculated_total", 0))])
+    q_data.append(["Verification Status", "MISMATCH" if rec.get("mismatch") else "VERIFIED OK"])
+
+    tbl = Table(q_data, colWidths=[240, 240])
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#047857")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("ALIGN", (1, 0), (1, -1), "CENTER"),
+        ("BACKGROUND", (0, -3), (-1, -1), colors.HexColor("#F1F5F3")),
+        ("FONTNAME", (0, -2), (-1, -1), "Helvetica-Bold"),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    elements.append(tbl)
+
+    anoms = rec.get("anomalies") or []
+    if anoms:
+        elements.append(Spacer(1, 10))
+        elements.append(Paragraph(f"<b>Tamper / Anomaly Alerts:</b> {', '.join(anoms)}", sub_s))
+
+    qr_payload = (
+        f"MARKFLOW VERIFIED SLIP\n"
+        f"Roll: {rec.get('roll_no', '')}\n"
+        f"Name: {rec.get('student_name', '-')}\n"
+        f"Total: {rec.get('calculated_total', 0)} (Written: {rec.get('written_total', 0)})\n"
+        f"Status: {'MISMATCH' if rec.get('mismatch') else 'OK'}\n"
+        f"Anomalies: {len(anoms)}\n"
+        f"Edits: {max(0, len(rec.get('audit_log') or []) - 1)}"
+    )
+    qr_img = qrcode.make(qr_payload)
+    qr_buf = BytesIO()
+    qr_img.save(qr_buf, format="PNG")
+    qr_buf.seek(0)
+
+    elements.append(Spacer(1, 18))
+    elements.append(RLImage(qr_buf, width=95, height=95))
+    elements.append(Paragraph("Scan QR to verify authentic mark summary &amp; tamper status.", sub_s))
+
+    elements.append(Spacer(1, 18))
+    elements.append(Paragraph(f"Evaluator Signature: _________________________ ({SETTINGS.get('evaluator_name', 'Evaluator')})", sub_s))
+    doc.build(elements)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=MarkSlip_{rec.get('roll_no', 'student')}.pdf"},
+    )
