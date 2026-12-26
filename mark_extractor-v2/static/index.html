@@ -285,7 +285,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
             <div class="mode-tabs" style="margin:0;">
               <button class="btn btn-primary btn-sm" id="tabCam" onclick="setScannerMode('camera')">Live Camera</button>
-              <button class="btn btn-secondary btn-sm" id="tabUpload" onclick="setScannerMode('upload')">Upload Photos</button>
+              <button class="btn btn-secondary btn-sm" id="tabUpload" onclick="setScannerMode('upload')">Upload Photos / PDF</button>
             </div>
             <input type="text" id="scanSessionInput" value="General" placeholder="Class / Session name" style="width:170px;" />
           </div>
@@ -310,12 +310,12 @@
           <div id="uploadPanel" style="display:none;">
             <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
               <div class="laser"></div>
-              <h3 style="margin-bottom:6px;">Tap to Select Photos / Drag &amp; Drop</h3>
-              <p style="font-size:0.83rem;color:var(--muted);">Single or batch multi-photo upload (JPG, PNG, WEBP)</p>
-              <input id="fileInput" type="file" accept="image/*" capture="environment" multiple hidden />
+              <h3 style="margin-bottom:6px;">Tap to Select Photos or PDF / Drag &amp; Drop</h3>
+              <p style="font-size:0.83rem;color:var(--muted);">Single/batch images (JPG, PNG, WEBP) or multi-page PDFs (20–25+ pages)</p>
+              <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple hidden />
             </div>
             <div style="display:flex;gap:10px;margin-top:12px;">
-              <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">Choose Files</button>
+              <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">Choose Files / PDF</button>
               <button class="btn btn-secondary" onclick="setScannerMode('camera')">Switch to Live Camera</button>
             </div>
           </div>
@@ -324,7 +324,7 @@
         <div class="glass card-pad">
           <h3 style="font-size:1rem;margin-bottom:10px;">Last Scanned Result</h3>
           <div id="lastScanBox" style="font-size:0.85rem;color:var(--muted);">
-            Use the <strong>Live Camera</strong> or <strong>Upload Photos</strong> tab to scan a sheet. Results, duplicate alerts, and over-marking warnings appear here immediately.
+            Use the <strong>Live Camera</strong> or <strong>Upload Photos / PDF</strong> tab to scan a sheet or multi-page PDF. Results, duplicate alerts, and over-marking warnings appear here immediately.
           </div>
         </div>
       </div>
@@ -462,7 +462,7 @@
 
     const meta = {
       dashboard: ['Dashboard', 'Analytics, pass rate, score distribution, and recent scans.'],
-      scanner: ['Live Camera & Upload', 'Capture sheets directly with your camera or batch-upload photos.'],
+      scanner: ['Live Camera & Upload', 'Capture sheets directly with your camera or batch-upload photos and PDFs.'],
       records: ['Records & Editor', 'Search, filter, side-by-side image editing, and individual mark slips.'],
       export: ['Export Center', 'Download PDF, Excel, CSV, or JSON filtered by your active session.'],
       settings: ['Rules & PDF Header', 'Configure Best-of-N, max marks, pass mark, and official PDF headers.']
@@ -504,7 +504,7 @@
         video.style.transform = `rotate(${rotationDeg}deg)`;
         toast('Live camera ready');
       } catch (e) {
-        toast('Camera blocked or unavailable — use Upload Photos tab');
+        toast('Camera blocked or unavailable — use Upload Photos / PDF tab');
       }
     }
 
@@ -606,12 +606,29 @@
         fd.append('file', file);
         fd.append('session', sess);
         try {
+          const isPdf = file.type === 'application/pdf' || (file.name || '').toLowerCase().endsWith('.pdf');
+          if (isPdf) toast(`Processing PDF: ${file.name}... (this may take a moment for 20+ pages)`);
           const res = await fetch('/scan', { method: 'POST', body: fd });
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || 'Scan failed');
-          records.push(data.record);
-          last = data.record; lastIdx = data.index; dupFlag = !!data.duplicate;
-          toast(dupFlag ? `Warning: Duplicate Roll No ${last.roll_no}` : `Scanned ${last.roll_no}`);
+
+          if (Array.isArray(data.records) && data.records.length > 0) {
+            records.push(...data.records);
+            last = data.records[data.records.length - 1];
+            lastIdx = records.length - 1;
+            dupFlag = !!data.duplicate;
+            toast(
+              data.records.length > 1
+                ? `Extracted ${data.records.length} pages from ${file.name}`
+                : (dupFlag ? `Warning: Duplicate Roll No ${last.roll_no}` : `Scanned ${last.roll_no}`)
+            );
+          } else {
+            records.push(data.record);
+            last = data.record;
+            lastIdx = data.index;
+            dupFlag = !!data.duplicate;
+            toast(dupFlag ? `Warning: Duplicate Roll No ${last.roll_no}` : `Scanned ${last.roll_no}`);
+          }
         } catch (err) {
           toast(`Error: ${err.message}`);
         }
