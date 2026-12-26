@@ -6,6 +6,7 @@ from datetime import datetime
 from io import BytesIO, StringIO
 from typing import Dict, List, Optional
 
+import fitz  # PyMuPDF
 import qrcode
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -160,45 +161,84 @@ async def scan_sheet(
     file: UploadFile = File(...),
     session: str = Form("General"),
 ):
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Please upload an image file.")
-    image_bytes = await file.read()
+    content_type = file.content_type or ""
+    filename = (file.filename or "").lower()
+    is_pdf = content_type == "application/pdf" or filename.endswith(".pdf")
 
-    ext = ".jpg"
-    if "png" in (file.content_type or ""):
-        ext = ".png"
-    elif "webp" in (file.content_type or ""):
-        ext = ".webp"
-    img_filename = f"{uuid.uuid4().hex}{ext}"
-    img_path = os.path.join(UPLOAD_DIR, img_filename)
-    with open(img_path, "wb") as f:
-        f.write(image_bytes)
+    if not is_pdf and not content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Please upload an image or PDF file.")
+
+    raw_bytes = await file.read()
+    session_name = (session or "General").strip() or "General"
+
+    # Build a list of (image_bytes, mime_type, ext, label)
+    pages_to_scan = []
+    if is_pdf:
+        try:
+            doc = fitz.open(stream=raw_bytes, filetype="pdf")
+            for i, page in enumerate(doc):
+                pix = page.get_pixmap(dpi=150)  # Balanced speed & handwriting clarity
+                pages_to_scan.append((pix.tobytes("png"), "image/png", ".png", f"Page {i + 1}"))
+            doc.close()
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Failed to read PDF: {e}")
+    else:
+        ext = ".jpg"
+        if "png" in content_type:
+            ext = ".png"
+        elif "webp" in content_type:
+            ext = ".webp"
+        pages_to_scan.append((raw_bytes, content_type, ext, "Image"))
+
+    if not pages_to_scan:
+        raise HTTPException(status_code=400, detail="No pages found in the uploaded file.")
+
+    added_records = []
+    last_index = -1
+    any_duplicate = False
+    total_dup_count = 0
 
     try:
-        data = extract_marks_from_image(image_bytes, mime_type=file.content_type)
-        data["session"] = (session or "General").strip() or "General"
-        data["image_url"] = f"/static/uploads/{img_filename}"
-        data["scanned_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-        data["edited"] = False
-        data = recompute(data)
+        for image_bytes, mime_type, ext, page_label in pages_to_scan:
+            img_filename = f"{uuid.uuid4().hex}{ext}"
+            img_path = os.path.join(UPLOAD_DIR, img_filename)
+            with open(img_path, "wb") as f:
+                f.write(image_bytes)
 
-        data["audit_log"] = [
-            f"{data['scanned_at']} — Initial AI scan (Total: {data['calculated_total']})"
-        ]
+            data = extract_marks_from_image(image_bytes, mime_type=mime_type)
+            data["session"] = session_name
+            data["image_url"] = f"/static/uploads/{img_filename}"
+            data["scanned_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            data["edited"] = False
+            data = recompute(data)
 
-        dup_indices = [
-            i for i, r in enumerate(RECORDS)
-            if r.get("roll_no", "").strip().lower() == data["roll_no"].strip().lower()
-            and r.get("session", "General") == data["session"]
-        ]
-        RECORDS.append(data)
+            data["audit_log"] = [
+                f"{data['scanned_at']} — Initial AI scan ({page_label}, Total: {data['calculated_total']})"
+            ]
+
+            dup_indices = [
+                i for i, r in enumerate(RECORDS)
+                if r.get("roll_no", "").strip().lower() == data["roll_no"].strip().lower()
+                and r.get("session", "General") == data["session"]
+            ]
+            if dup_indices:
+                any_duplicate = True
+                total_dup_count += len(dup_indices)
+
+            RECORDS.append(data)
+            added_records.append(data)
+            last_index = len(RECORDS) - 1
+
         save_json(DATA_FILE, RECORDS)
+
         return {
             "status": "ok",
-            "record": data,
-            "index": len(RECORDS) - 1,
-            "duplicate": len(dup_indices) > 0,
-            "duplicate_count": len(dup_indices),
+            "total_pages": len(added_records),
+            "record": added_records[-1],   # Keeps single-image callers working
+            "records": added_records,      # All extracted pages from a PDF
+            "index": last_index,
+            "duplicate": any_duplicate,
+            "duplicate_count": total_dup_count,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
