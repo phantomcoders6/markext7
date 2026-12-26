@@ -16,7 +16,7 @@ if not API_KEY:
     raise RuntimeError("Missing GEMINI_API_KEY environment variable.")
 
 client = genai.Client(api_key=API_KEY)
-MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
 PROMPT = """
 You are an expert university exam answer-sheet marks extractor.
