@@ -6,7 +6,7 @@ from datetime import datetime
 from io import BytesIO, StringIO
 from typing import Dict, List, Optional
 
-import fitz  # PyMuPDF
+import pymupdf as fitz  # PyMuPDF (no deprecation warning)
 import qrcode
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -95,6 +95,11 @@ def recompute(rec: dict) -> dict:
         over_marked.append(f"Total ({calc_total}>{max_total})")
 
     rec["marks"] = marks
+    rec["subject_code"] = str(rec.get("subject_code") or "").strip()
+    rec["subject"] = str(rec.get("subject") or "").strip()
+    rec["exam_date"] = str(rec.get("exam_date") or "").strip()
+    rec["session"] = str(rec.get("session") or "General").strip() or "General"
+    rec["semester"] = str(rec.get("semester") or "").strip()
     rec["calculated_total"] = calc_total
     rec["written_total"] = written_total
     rec["mismatch"] = abs(calc_total - written_total) > 0.01
@@ -108,8 +113,11 @@ def recompute(rec: dict) -> dict:
 class UpdateRecordIn(BaseModel):
     roll_no: str
     student_name: str = ""
+    subject_code: str = ""
     subject: str = ""
+    exam_date: str = ""
     session: str = "General"
+    semester: str = ""
     written_total: float
     marks: Dict[str, float]
 
@@ -169,15 +177,14 @@ async def scan_sheet(
         raise HTTPException(status_code=400, detail="Please upload an image or PDF file.")
 
     raw_bytes = await file.read()
-    session_name = (session or "General").strip() or "General"
+    session_override = (session or "").strip()
 
-    # Build a list of (image_bytes, mime_type, ext, label)
     pages_to_scan = []
     if is_pdf:
         try:
             doc = fitz.open(stream=raw_bytes, filetype="pdf")
             for i, page in enumerate(doc):
-                pix = page.get_pixmap(dpi=150)  # Balanced speed & handwriting clarity
+                pix = page.get_pixmap(dpi=200)
                 pages_to_scan.append((pix.tobytes("png"), "image/png", ".png", f"Page {i + 1}"))
             doc.close()
         except Exception as e:
@@ -206,7 +213,13 @@ async def scan_sheet(
                 f.write(image_bytes)
 
             data = extract_marks_from_image(image_bytes, mime_type=mime_type)
-            data["session"] = session_name
+            # Keep extracted session if present; otherwise use the form session
+            if not data.get("session"):
+                data["session"] = session_override or "General"
+            # Fill default subject_code from settings if not detected on sheet
+            if not data.get("subject_code") and SETTINGS.get("subject_code"):
+                data["subject_code"] = SETTINGS.get("subject_code", "")
+
             data["image_url"] = f"/static/uploads/{img_filename}"
             data["scanned_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
             data["edited"] = False
@@ -234,8 +247,8 @@ async def scan_sheet(
         return {
             "status": "ok",
             "total_pages": len(added_records),
-            "record": added_records[-1],   # Keeps single-image callers working
-            "records": added_records,      # All extracted pages from a PDF
+            "record": added_records[-1],
+            "records": added_records,
             "index": last_index,
             "duplicate": any_duplicate,
             "duplicate_count": total_dup_count,
@@ -252,8 +265,11 @@ def update_record(index: int, payload: UpdateRecordIn):
     old_total = rec.get("calculated_total", 0)
     rec["roll_no"] = payload.roll_no.strip() or "UNKNOWN"
     rec["student_name"] = payload.student_name.strip()
+    rec["subject_code"] = payload.subject_code.strip()
     rec["subject"] = payload.subject.strip()
+    rec["exam_date"] = payload.exam_date.strip()
     rec["session"] = payload.session.strip() or "General"
+    rec["semester"] = payload.semester.strip()
     rec["written_total"] = payload.written_total
     rec["marks"] = payload.marks
     rec = recompute(rec)
@@ -316,9 +332,9 @@ def export_excel(session: str = "__ALL__"):
     ws.title = "Extracted Marks"
 
     headers = [
-        "S.No", "Session", "Roll No", "Student Name", "Subject",
-        "Written Total", "Calculated Total", "Status", "Over-Marked",
-        "Anomalies", "Marks Breakdown"
+        "S.No", "Register No", "Student Name", "Subject Code", "Subject Title",
+        "Date", "Session", "Semester", "Written Total", "Calculated Total",
+        "Status", "Over-Marked", "Anomalies", "Marks Breakdown"
     ]
     ws.append(headers)
 
@@ -347,10 +363,13 @@ def export_excel(session: str = "__ALL__"):
         breakdown = ", ".join(f"{k}: {v}" for k, v in (rec.get("marks") or {}).items())
         ws.append([
             idx,
-            rec.get("session", "General"),
             rec.get("roll_no", ""),
             rec.get("student_name", ""),
+            rec.get("subject_code", ""),
             rec.get("subject", ""),
+            rec.get("exam_date", ""),
+            rec.get("session", "General"),
+            rec.get("semester", ""),
             rec.get("written_total", 0),
             rec.get("calculated_total", 0),
             status,
@@ -363,12 +382,12 @@ def export_excel(session: str = "__ALL__"):
         for col_idx in range(1, len(headers) + 1):
             c = ws.cell(row=row_num, column=col_idx)
             c.border = thin_border
-            if col_idx == 8:
+            if col_idx == 11:
                 c.fill = row_fill
                 c.font = Font(bold=True, color="991B1B" if rec.get("mismatch") else "065F46")
                 c.alignment = Alignment(horizontal="center")
 
-    col_widths = [7, 16, 16, 20, 18, 14, 16, 12, 18, 28, 36]
+    col_widths = [7, 16, 20, 14, 24, 14, 14, 11, 13, 15, 12, 18, 26, 36]
     for i, width in enumerate(col_widths, start=1):
         ws.column_dimensions[chr(64 + i)].width = width
 
@@ -388,18 +407,20 @@ def export_csv(session: str = "__ALL__"):
     sio = StringIO()
     writer = csv.writer(sio)
     writer.writerow([
-        "S.No", "Session", "Roll No", "Student Name", "Subject",
-        "Written Total", "Calculated Total", "Status", "Over-Marked",
-        "Anomalies", "Marks Breakdown"
+        "S.No", "Register No", "Student Name", "Subject Code", "Subject Title",
+        "Date", "Session", "Semester", "Written Total", "Calculated Total",
+        "Status", "Over-Marked", "Anomalies", "Marks Breakdown"
     ])
     for idx, rec in enumerate(items, start=1):
         breakdown = "; ".join(f"{k}={v}" for k, v in (rec.get("marks") or {}).items())
         over = "; ".join(rec.get("over_marked") or [])
         anoms = "; ".join(rec.get("anomalies") or [])
         writer.writerow([
-            idx, rec.get("session", "General"), rec.get("roll_no", ""),
-            rec.get("student_name", ""), rec.get("subject", ""),
-            rec.get("written_total", 0), rec.get("calculated_total", 0),
+            idx, rec.get("roll_no", ""), rec.get("student_name", ""),
+            rec.get("subject_code", ""), rec.get("subject", ""),
+            rec.get("exam_date", ""), rec.get("session", "General"),
+            rec.get("semester", ""), rec.get("written_total", 0),
+            rec.get("calculated_total", 0),
             "MISMATCH" if rec.get("mismatch") else "OK", over, anoms, breakdown,
         ])
     buf = BytesIO(sio.getvalue().encode("utf-8-sig"))
@@ -425,11 +446,11 @@ def export_json(session: str = "__ALL__"):
 def export_pdf(session: str = "__ALL__"):
     items = filter_by_session(session)
     buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=26, rightMargin=26, topMargin=24, bottomMargin=24)
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=20, rightMargin=20, topMargin=22, bottomMargin=22)
     styles = getSampleStyleSheet()
-    college_style = ParagraphStyle("College", parent=styles["Heading1"], textColor=colors.HexColor("#064E3B"), fontSize=17, spaceAfter=2)
-    dept_style = ParagraphStyle("Dept", parent=styles["Normal"], textColor=colors.HexColor("#047857"), fontSize=10, spaceAfter=4)
-    sub_style = ParagraphStyle("Sub", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=8.5, spaceAfter=12)
+    college_style = ParagraphStyle("College", parent=styles["Heading1"], textColor=colors.HexColor("#064E3B"), fontSize=16, spaceAfter=2)
+    dept_style = ParagraphStyle("Dept", parent=styles["Normal"], textColor=colors.HexColor("#047857"), fontSize=9.5, spaceAfter=4)
+    sub_style = ParagraphStyle("Sub", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=8, spaceAfter=10)
 
     elements = [
         Paragraph(SETTINGS.get("college_name") or "MarkFlow Studio Pro", college_style),
@@ -437,46 +458,49 @@ def export_pdf(session: str = "__ALL__"):
         Paragraph(f"Generated on {datetime.now().strftime('%d %b %Y, %I:%M %p')} &bull; Total Records: {len(items)} &bull; Evaluator: {SETTINGS.get('evaluator_name', '')}", sub_style),
     ]
 
-    data = [["#", "Roll No", "Student Name", "Session", "Written", "Calculated", "Status", "Marks Breakdown"]]
+    data = [["#", "Reg No", "Sub Code", "Subject Title", "Date", "Sess", "Sem", "Wrt", "Calc", "Status", "Marks"]]
     for idx, rec in enumerate(items, start=1):
-        breakdown = ", ".join(f"{k}: {v}" for k, v in (rec.get("marks") or {}).items())
+        breakdown = ", ".join(f"{k}:{v}" for k, v in (rec.get("marks") or {}).items())
         data.append([
             str(idx),
             rec.get("roll_no", ""),
-            rec.get("student_name", "-") or "-",
-            rec.get("session", "General"),
+            rec.get("subject_code", "-") or "-",
+            (rec.get("subject", "-") or "-")[:22],
+            rec.get("exam_date", "-") or "-",
+            rec.get("session", "Gen"),
+            rec.get("semester", "-") or "-",
             str(rec.get("written_total", 0)),
             str(rec.get("calculated_total", 0)),
             "MISMATCH" if rec.get("mismatch") else "OK",
-            breakdown,
+            breakdown[:55],
         ])
 
-    tbl = Table(data, colWidths=[24, 78, 120, 80, 52, 60, 66, 300], repeatRows=1)
+    tbl = Table(data, colWidths=[22, 68, 56, 110, 62, 42, 34, 38, 40, 56, 270], repeatRows=1)
     style_cmds = [
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#047857")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, 0), 9),
-        ("FONTSIZE", (0, 1), (-1, -1), 8),
+        ("FONTSIZE", (0, 0), (-1, 0), 8),
+        ("FONTSIZE", (0, 1), (-1, -1), 7.2),
         ("ALIGN", (0, 0), (0, -1), "CENTER"),
-        ("ALIGN", (4, 0), (6, -1), "CENTER"),
+        ("ALIGN", (5, 0), (9, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F1F5F3")]),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]
     for row_idx, rec in enumerate(items, start=1):
         if rec.get("mismatch"):
-            style_cmds.append(("BACKGROUND", (6, row_idx), (6, row_idx), colors.HexColor("#FEE2E2")))
-            style_cmds.append(("TEXTCOLOR", (6, row_idx), (6, row_idx), colors.HexColor("#991B1B")))
+            style_cmds.append(("BACKGROUND", (9, row_idx), (9, row_idx), colors.HexColor("#FEE2E2")))
+            style_cmds.append(("TEXTCOLOR", (9, row_idx), (9, row_idx), colors.HexColor("#991B1B")))
         else:
-            style_cmds.append(("BACKGROUND", (6, row_idx), (6, row_idx), colors.HexColor("#D1FAE5")))
-            style_cmds.append(("TEXTCOLOR", (6, row_idx), (6, row_idx), colors.HexColor("#065F46")))
+            style_cmds.append(("BACKGROUND", (9, row_idx), (9, row_idx), colors.HexColor("#D1FAE5")))
+            style_cmds.append(("TEXTCOLOR", (9, row_idx), (9, row_idx), colors.HexColor("#065F46")))
 
     tbl.setStyle(TableStyle(style_cmds))
     elements.append(tbl)
-    elements.append(Spacer(1, 24))
+    elements.append(Spacer(1, 20))
     elements.append(Paragraph(f"Verified &amp; Signed by: _________________________ ({SETTINGS.get('evaluator_name', 'Evaluator')})", sub_style))
     doc.build(elements)
     buf.seek(0)
@@ -496,13 +520,14 @@ def export_student_pdf(index: int):
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
     title_s = ParagraphStyle("T", parent=styles["Heading1"], textColor=colors.HexColor("#064E3B"), fontSize=18, spaceAfter=4)
-    sub_s = ParagraphStyle("S", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=10, spaceAfter=14)
+    sub_s = ParagraphStyle("S", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=10, spaceAfter=12)
 
     elements = [
         Paragraph(SETTINGS.get("college_name") or "MarkFlow Studio Pro", title_s),
         Paragraph(f"Individual Student Mark Slip &bull; {SETTINGS.get('department', '')}", sub_s),
-        Paragraph(f"<b>Roll No:</b> {rec.get('roll_no', '')} &nbsp;&nbsp; <b>Name:</b> {rec.get('student_name', '-') or '-'} &nbsp;&nbsp; <b>Subject:</b> {rec.get('subject', '-') or '-'}", styles["Normal"]),
-        Paragraph(f"<b>Session:</b> {rec.get('session', 'General')} &nbsp;&nbsp; <b>Scanned:</b> {rec.get('scanned_at', '-')}", sub_s),
+        Paragraph(f"<b>Register No:</b> {rec.get('roll_no', '')} &nbsp;&nbsp; <b>Name:</b> {rec.get('student_name', '-') or '-'} &nbsp;&nbsp; <b>Semester:</b> {rec.get('semester', '-') or '-'}", styles["Normal"]),
+        Paragraph(f"<b>Subject Code:</b> {rec.get('subject_code', '-') or '-'} &nbsp;&nbsp; <b>Subject Title:</b> {rec.get('subject', '-') or '-'}", styles["Normal"]),
+        Paragraph(f"<b>Date:</b> {rec.get('exam_date', '-') or '-'} &nbsp;&nbsp; <b>Session:</b> {rec.get('session', 'General')} &nbsp;&nbsp; <b>Scanned:</b> {rec.get('scanned_at', '-')}", sub_s),
     ]
 
     q_data = [["Question", "Marks Awarded"]]
@@ -533,12 +558,11 @@ def export_student_pdf(index: int):
 
     qr_payload = (
         f"MARKFLOW VERIFIED SLIP\n"
-        f"Roll: {rec.get('roll_no', '')}\n"
-        f"Name: {rec.get('student_name', '-')}\n"
+        f"Reg No: {rec.get('roll_no', '')}\n"
+        f"Sub: {rec.get('subject_code', '-')}\n"
+        f"Date: {rec.get('exam_date', '-')}\n"
         f"Total: {rec.get('calculated_total', 0)} (Written: {rec.get('written_total', 0)})\n"
-        f"Status: {'MISMATCH' if rec.get('mismatch') else 'OK'}\n"
-        f"Anomalies: {len(anoms)}\n"
-        f"Edits: {max(0, len(rec.get('audit_log') or []) - 1)}"
+        f"Status: {'MISMATCH' if rec.get('mismatch') else 'OK'}"
     )
     qr_img = qrcode.make(qr_payload)
     qr_buf = BytesIO()
