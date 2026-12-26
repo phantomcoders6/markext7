@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --bg: #d9e5df;
@@ -76,7 +77,7 @@
       font-size: 0.75rem; color: var(--muted);
     }
 
-    .main { flex: 1; padding: 22px 26px 96px; max-width: 1240px; width: 100%; margin: 0 auto; }
+    .main { flex: 1; padding: 22px 26px 96px; max-width: 1320px; width: 100%; margin: 0 auto; }
     .topbar {
       display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap; margin-bottom: 18px;
@@ -149,9 +150,9 @@
     @keyframes scan { 0% { transform: translateY(-20px); opacity: 0.2; } 50% { opacity: 1; } 100% { transform: translateY(210px); opacity: 0.2; } }
 
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; white-space: nowrap; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid rgba(13,31,24,0.08); }
-    th { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    th { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
     .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
     .ok { background: var(--ok-bg); color: var(--emerald); }
@@ -168,11 +169,11 @@
     }
     .modal-backdrop.open { display: grid; }
     .modal {
-      width: 100%; max-width: 920px; max-height: 92vh; overflow-y: auto;
+      width: 100%; max-width: 960px; max-height: 92vh; overflow-y: auto;
       background: #f4f8f6; border-radius: 20px; padding: 20px;
       box-shadow: 0 24px 60px rgba(13,31,24,0.28);
     }
-    .modal-grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 18px; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px; }
     .modal-img-wrap {
       background: #e5ede9; border-radius: 14px; overflow: hidden;
       display: grid; place-items: center; min-height: 260px; max-height: 540px;
@@ -272,7 +273,11 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Roll No</th><th>Student</th><th>Session</th><th>Written</th><th>Calculated</th><th>Status</th><th>Action</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Register No</th><th>Sub Code</th><th>Subject Title</th><th>Date</th><th>Session</th><th>Sem</th><th>Written</th><th>Calc</th><th>Status</th><th>Action</th>
+              </tr>
+            </thead>
             <tbody id="recentBody"></tbody>
           </table>
         </div>
@@ -287,7 +292,7 @@
               <button class="btn btn-primary btn-sm" id="tabCam" onclick="setScannerMode('camera')">Live Camera</button>
               <button class="btn btn-secondary btn-sm" id="tabUpload" onclick="setScannerMode('upload')">Upload Photos / PDF</button>
             </div>
-            <input type="text" id="scanSessionInput" value="General" placeholder="Class / Session name" style="width:170px;" />
+            <input type="text" id="scanSessionInput" value="General" placeholder="Default Session (e.g. FN / AN)" style="width:200px;" />
           </div>
 
           <div id="cameraPanel">
@@ -311,9 +316,10 @@
             <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
               <div class="laser"></div>
               <h3 style="margin-bottom:6px;">Tap to Select Photos or PDF / Drag &amp; Drop</h3>
-              <p style="font-size:0.83rem;color:var(--muted);">Single/batch images (JPG, PNG, WEBP) or multi-page PDFs (20–25+ pages)</p>
+              <p style="font-size:0.83rem;color:var(--muted);">Images (JPG, PNG, WEBP) or multi-page PDFs (auto-split page by page in browser)</p>
               <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple hidden />
             </div>
+            <div id="pdfProgress" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--ok-bg);color:var(--emerald-dark);font-size:0.82rem;font-weight:700;"></div>
             <div style="display:flex;gap:10px;margin-top:12px;">
               <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">Choose Files / PDF</button>
               <button class="btn btn-secondary" onclick="setScannerMode('camera')">Switch to Live Camera</button>
@@ -324,7 +330,7 @@
         <div class="glass card-pad">
           <h3 style="font-size:1rem;margin-bottom:10px;">Last Scanned Result</h3>
           <div id="lastScanBox" style="font-size:0.85rem;color:var(--muted);">
-            Use the <strong>Live Camera</strong> or <strong>Upload Photos / PDF</strong> tab to scan a sheet or multi-page PDF. Results, duplicate alerts, and over-marking warnings appear here immediately.
+            Use the <strong>Live Camera</strong> or <strong>Upload Photos / PDF</strong> tab to scan a sheet or multi-page PDF. Results, metadata, duplicate alerts, and over-marking warnings appear here immediately.
           </div>
         </div>
       </div>
@@ -333,7 +339,7 @@
     <section id="view-records" class="view">
       <div class="glass card-pad">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-          <input type="text" id="searchInput" placeholder="Search roll no, name, or session..." oninput="renderAll()" style="min-width:230px;" />
+          <input type="text" id="searchInput" placeholder="Search reg no, sub code, title, date, session, sem..." oninput="renderAll()" style="min-width:290px;" />
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-secondary btn-sm" onclick="setFilter('all')">All</button>
             <button class="btn btn-secondary btn-sm" onclick="setFilter('ok')">Verified</button>
@@ -345,7 +351,9 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Roll No</th><th>Name</th><th>Session</th><th>Written</th><th>Calculated</th><th>Status</th><th>Actions</th></tr>
+              <tr>
+                <th>Register No</th><th>Name</th><th>Sub Code</th><th>Subject Title</th><th>Date</th><th>Session</th><th>Sem</th><th>Written</th><th>Calc</th><th>Status</th><th>Actions</th>
+              </tr>
             </thead>
             <tbody id="recordsBody"></tbody>
           </table>
@@ -357,12 +365,12 @@
       <div class="export-grid">
         <div class="glass export-card">
           <h3>Official PDF Report (.pdf)</h3>
-          <p>Landscape report with your custom College Name, Department, Subject Code, Evaluator Signature, and mismatch highlighting.</p>
+          <p>Landscape report with Register No, Subject Code, Title, Date, Session, Semester, Evaluator Signature, and mismatch highlighting.</p>
           <button class="btn btn-primary" onclick="downloadExport('/export/pdf')">Download PDF</button>
         </div>
         <div class="glass export-card">
           <h3>Excel Workbook (.xlsx)</h3>
-          <p>Styled spreadsheet with emerald headers, over-marking column, auto-sized columns, and red/green status cells.</p>
+          <p>Styled spreadsheet with all metadata columns, emerald headers, over-marking column, and red/green status cells.</p>
           <button class="btn btn-primary" onclick="downloadExport('/export/xlsx')">Download Excel</button>
         </div>
         <div class="glass export-card">
@@ -384,7 +392,7 @@
         <div class="field"><label>College / Institution Name</label><input type="text" id="setCollege" /></div>
         <div class="field"><label>Department</label><input type="text" id="setDept" /></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div class="field"><label>Subject Code</label><input type="text" id="setSubject" /></div>
+          <div class="field"><label>Default Subject Code</label><input type="text" id="setSubject" /></div>
           <div class="field"><label>Evaluator Name (for PDF signature)</label><input type="text" id="setEvaluator" /></div>
           <div class="field"><label>Max Total Marks</label><input type="number" id="setMaxTotal" /></div>
           <div class="field"><label>Pass Mark</label><input type="number" id="setPassMark" /></div>
@@ -421,15 +429,20 @@
           <p style="font-size:0.75rem;color:var(--muted);margin-top:6px;">Compare extracted marks directly against the original sheet photo.</p>
         </div>
         <div>
-          <div class="field"><label>Roll Number</label><input type="text" id="editRoll" /></div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="field"><label>Register Number</label><input type="text" id="editRoll" /></div>
             <div class="field"><label>Student Name</label><input type="text" id="editName" /></div>
-            <div class="field"><label>Session / Folder</label><input type="text" id="editSession" /></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <div class="field"><label>Subject</label><input type="text" id="editSubject" /></div>
-            <div class="field"><label>Written Total</label><input type="number" step="0.5" id="editWritten" oninput="updateEditPreview()" /></div>
+          <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:8px;">
+            <div class="field"><label>Subject Code</label><input type="text" id="editSubCode" /></div>
+            <div class="field"><label>Subject Title</label><input type="text" id="editSubject" /></div>
           </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+            <div class="field"><label>Date</label><input type="text" id="editDate" placeholder="DD/MM/YYYY" /></div>
+            <div class="field"><label>Session</label><input type="text" id="editSession" placeholder="FN / AN" /></div>
+            <div class="field"><label>Semester</label><input type="text" id="editSemester" placeholder="e.g. III" /></div>
+          </div>
+          <div class="field"><label>Written Total</label><input type="number" step="0.5" id="editWritten" oninput="updateEditPreview()" /></div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 6px;">
             <span style="font-size:0.74rem;font-weight:700;color:var(--muted);">QUESTION-WISE MARKS</span>
             <button class="btn btn-secondary btn-sm" type="button" onclick="addQuestionRow('', 0)">+ Add Q</button>
@@ -451,6 +464,10 @@
   <div id="toast"></div>
 
   <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
     let records = [];
     let settings = {};
     let filterMode = 'all';
@@ -475,7 +492,7 @@
         : `<span>${msg}</span>`;
       el.classList.add('show');
       clearTimeout(window._t);
-      window._t = setTimeout(() => el.classList.remove('show'), showUndo ? 5000 : 2800);
+      window._t = setTimeout(() => el.classList.remove('show'), showUndo ? 5000 : 3000);
     }
 
     function switchView(name) {
@@ -596,43 +613,91 @@
       }
     }
 
+    async function scanSingleBlob(fileObj, sess) {
+      const fd = new FormData();
+      fd.append('file', fileObj);
+      fd.append('session', sess);
+      const res = await fetch('/scan', { method: 'POST', body: fd });
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch (e) {
+        throw new Error(res.ok ? 'Empty server response' : `Server error (${res.status})`);
+      }
+      if (!res.ok) throw new Error(data.detail || 'Scan failed');
+      return data;
+    }
+
     async function uploadFiles(files) {
       document.getElementById('cameraWrap').classList.add('scanning');
       document.getElementById('dropzone').classList.add('scanning');
+      const prog = document.getElementById('pdfProgress');
       const sess = document.getElementById('scanSessionInput').value.trim() || 'General';
       let last = null, lastIdx = -1, dupFlag = false;
-      for (const file of files) {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('session', sess);
-        try {
-          const isPdf = file.type === 'application/pdf' || (file.name || '').toLowerCase().endsWith('.pdf');
-          if (isPdf) toast(`Processing PDF: ${file.name}... (this may take a moment for 20+ pages)`);
-          const res = await fetch('/scan', { method: 'POST', body: fd });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || 'Scan failed');
 
-          if (Array.isArray(data.records) && data.records.length > 0) {
-            records.push(...data.records);
-            last = data.records[data.records.length - 1];
-            lastIdx = records.length - 1;
-            dupFlag = !!data.duplicate;
-            toast(
-              data.records.length > 1
-                ? `Extracted ${data.records.length} pages from ${file.name}`
-                : (dupFlag ? `Warning: Duplicate Roll No ${last.roll_no}` : `Scanned ${last.roll_no}`)
-            );
-          } else {
-            records.push(data.record);
-            last = data.record;
-            lastIdx = data.index;
-            dupFlag = !!data.duplicate;
-            toast(dupFlag ? `Warning: Duplicate Roll No ${last.roll_no}` : `Scanned ${last.roll_no}`);
+      for (const file of files) {
+        const isPdf = file.type === 'application/pdf' || (file.name || '').toLowerCase().endsWith('.pdf');
+        if (isPdf && window.pdfjsLib) {
+          try {
+            prog.style.display = 'block';
+            prog.textContent = `Opening PDF: ${file.name}...`;
+            const buf = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+            const total = pdf.numPages;
+
+            for (let pageNum = 1; pageNum <= total; pageNum++) {
+              prog.textContent = `Scanning page ${pageNum} of ${total} (${file.name})...`;
+              const page = await pdf.getPage(pageNum);
+              const viewport = page.getViewport({ scale: 2.0 }); // Sharp handwriting
+              const canvas = document.createElement('canvas');
+              canvas.width = viewport.width;
+              canvas.height = viewport.height;
+              const ctx = canvas.getContext('2d');
+              await page.render({ canvasContext: ctx, viewport }).promise;
+
+              const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+              const pageFile = new File([blob], `${file.name}_p${pageNum}.png`, { type: 'image/png' });
+
+              try {
+                const data = await scanSingleBlob(pageFile, sess);
+                records.push(data.record);
+                last = data.record;
+                lastIdx = records.length - 1;
+                dupFlag = !!data.duplicate;
+                renderLastScan(last, lastIdx, dupFlag);
+                renderAll();
+              } catch (pageErr) {
+                toast(`Page ${pageNum} error: ${pageErr.message}`);
+              }
+            }
+            prog.textContent = `Done! Scanned ${total} pages from ${file.name}.`;
+            toast(`Finished scanning ${total} pages from ${file.name}`);
+            setTimeout(() => { prog.style.display = 'none'; }, 4000);
+          } catch (err) {
+            prog.style.display = 'none';
+            toast(`PDF error: ${err.message}`);
           }
-        } catch (err) {
-          toast(`Error: ${err.message}`);
+        } else {
+          try {
+            const data = await scanSingleBlob(file, sess);
+            if (Array.isArray(data.records) && data.records.length > 0) {
+              records.push(...data.records);
+              last = data.records[data.records.length - 1];
+              lastIdx = records.length - 1;
+            } else {
+              records.push(data.record);
+              last = data.record;
+              lastIdx = data.index;
+            }
+            dupFlag = !!data.duplicate;
+            toast(dupFlag ? `Warning: Duplicate Register No ${last.roll_no}` : `Scanned ${last.roll_no}`);
+          } catch (err) {
+            toast(`Error: ${err.message}`);
+          }
         }
       }
+
       document.getElementById('cameraWrap').classList.remove('scanning');
       document.getElementById('dropzone').classList.remove('scanning');
       if (last) renderLastScan(last, lastIdx, dupFlag);
@@ -642,9 +707,12 @@
     function renderLastScan(r, idx, dup) {
       const chips = Object.entries(r.marks || {}).map(([k, v]) => `<span class="badge ok" style="margin:2px;">${k}: ${v}</span>`).join('');
       const over = (r.over_marked || []).length ? `<div style="margin:6px 0;"><span class="badge warn">OVER-MARKED: ${r.over_marked.join(', ')}</span></div>` : '';
-      const dupHtml = dup ? `<div style="margin:6px 0;"><span class="badge mismatch">DUPLICATE ROLL NO DETECTED</span></div>` : '';
+      const dupHtml = dup ? `<div style="margin:6px 0;"><span class="badge mismatch">DUPLICATE REGISTER NO DETECTED</span></div>` : '';
       document.getElementById('lastScanBox').innerHTML = `
         <div style="color:var(--ink);font-size:1rem;font-weight:700;">${r.roll_no} ${r.student_name ? '&bull; ' + r.student_name : ''}</div>
+        <div style="font-size:0.78rem;color:var(--muted);margin:3px 0;">
+          ${r.subject_code || '-'} &bull; ${r.subject || '-'} &bull; ${r.exam_date || '-'} &bull; ${r.session || 'General'} &bull; Sem: ${r.semester || '-'}
+        </div>
         ${dupHtml}${over}
         <div style="margin:6px 0;">Written: <strong class="mono">${r.written_total}</strong> | Calc: <strong class="mono">${r.calculated_total}</strong>
           <span class="badge ${r.mismatch ? 'mismatch' : 'ok'}" style="margin-left:6px;">${r.mismatch ? 'MISMATCH' : 'OK'}</span>
@@ -691,8 +759,11 @@
       const r = records[idx];
       document.getElementById('editRoll').value = r.roll_no || '';
       document.getElementById('editName').value = r.student_name || '';
-      document.getElementById('editSession').value = r.session || 'General';
+      document.getElementById('editSubCode').value = r.subject_code || '';
       document.getElementById('editSubject').value = r.subject || '';
+      document.getElementById('editDate').value = r.exam_date || '';
+      document.getElementById('editSession').value = r.session || 'General';
+      document.getElementById('editSemester').value = r.semester || '';
       document.getElementById('editWritten').value = r.written_total ?? 0;
       const img = document.getElementById('modalSheetImg');
       img.src = r.image_url || '';
@@ -743,8 +814,11 @@
       const payload = {
         roll_no: document.getElementById('editRoll').value,
         student_name: document.getElementById('editName').value,
-        session: document.getElementById('editSession').value,
+        subject_code: document.getElementById('editSubCode').value,
         subject: document.getElementById('editSubject').value,
+        exam_date: document.getElementById('editDate').value,
+        session: document.getElementById('editSession').value,
+        semester: document.getElementById('editSemester').value,
         written_total: parseFloat(document.getElementById('editWritten').value || 0),
         marks
       };
@@ -825,14 +899,17 @@
         const idx = records.indexOf(r);
         return `<tr>
           <td class="mono"><strong>${r.roll_no}</strong></td>
-          <td>${r.student_name || '-'}</td>
+          <td class="mono">${r.subject_code || '-'}</td>
+          <td>${r.subject || '-'}</td>
+          <td class="mono">${r.exam_date || '-'}</td>
           <td>${r.session || 'General'}</td>
+          <td>${r.semester || '-'}</td>
           <td class="mono">${r.written_total}</td>
           <td class="mono">${r.calculated_total}</td>
           <td><span class="badge ${r.mismatch ? 'mismatch' : 'ok'}">${r.mismatch ? 'MISMATCH' : 'OK'}</span></td>
           <td><button class="btn btn-secondary btn-sm" onclick="openEdit(${idx})">Edit</button></td>
         </tr>`;
-      }).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px;">No records yet.</td></tr>`;
+      }).join('') || `<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:16px;">No records yet.</td></tr>`;
 
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
       const body = document.getElementById('recordsBody');
@@ -842,12 +919,16 @@
         if (filterMode === 'mismatch' && !r.mismatch) return;
         if (filterMode === 'ok' && r.mismatch) return;
         if (filterMode === 'over' && !(r.over_marked || []).length) return;
-        const hay = `${r.roll_no} ${r.student_name || ''} ${r.session || ''}`.toLowerCase();
+        const hay = `${r.roll_no} ${r.student_name || ''} ${r.subject_code || ''} ${r.subject || ''} ${r.exam_date || ''} ${r.session || ''} ${r.semester || ''}`.toLowerCase();
         if (q && !hay.includes(q)) return;
         body.innerHTML += `<tr>
           <td class="mono"><strong>${r.roll_no}</strong></td>
           <td>${r.student_name || '-'}</td>
+          <td class="mono">${r.subject_code || '-'}</td>
+          <td>${r.subject || '-'}</td>
+          <td class="mono">${r.exam_date || '-'}</td>
           <td>${r.session || 'General'}</td>
+          <td>${r.semester || '-'}</td>
           <td class="mono">${r.written_total}</td>
           <td class="mono">${r.calculated_total}</td>
           <td>
