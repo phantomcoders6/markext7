@@ -7,3 +7,4 @@ openpyxl
 python-dotenv
 reportlab
 qrcode[pil]
+PyMuPDF
