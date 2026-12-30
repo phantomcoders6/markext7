@@ -352,7 +352,7 @@
           <table>
             <thead>
               <tr>
-                <th>Register No</th><th>Name</th><th>Sub Code</th><th>Subject Title</th><th>Date</th><th>Session</th><th>Sem</th><th>Written</th><th>Calc</th><th>Status</th><th>Actions</th>
+                <th>Register No</th><th>Sub Code</th><th>Subject Title</th><th>Date</th><th>Session</th><th>Sem</th><th>Written</th><th>Calc</th><th>Status</th><th>Actions</th>
               </tr>
             </thead>
             <tbody id="recordsBody"></tbody>
@@ -429,10 +429,7 @@
           <p style="font-size:0.75rem;color:var(--muted);margin-top:6px;">Compare extracted marks directly against the original sheet photo.</p>
         </div>
         <div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <div class="field"><label>Register Number</label><input type="text" id="editRoll" /></div>
-            <div class="field"><label>Student Name</label><input type="text" id="editName" /></div>
-          </div>
+          <div class="field"><label>Register Number</label><input type="text" id="editRoll" /></div>
           <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:8px;">
             <div class="field"><label>Subject Code</label><input type="text" id="editSubCode" /></div>
             <div class="field"><label>Subject Title</label><input type="text" id="editSubject" /></div>
@@ -649,7 +646,7 @@
             for (let pageNum = 1; pageNum <= total; pageNum++) {
               prog.textContent = `Scanning page ${pageNum} of ${total} (${file.name})...`;
               const page = await pdf.getPage(pageNum);
-              const viewport = page.getViewport({ scale: 2.0 }); // Sharp handwriting
+              const viewport = page.getViewport({ scale: 2.0 });
               const canvas = document.createElement('canvas');
               canvas.width = viewport.width;
               canvas.height = viewport.height;
@@ -709,7 +706,7 @@
       const over = (r.over_marked || []).length ? `<div style="margin:6px 0;"><span class="badge warn">OVER-MARKED: ${r.over_marked.join(', ')}</span></div>` : '';
       const dupHtml = dup ? `<div style="margin:6px 0;"><span class="badge mismatch">DUPLICATE REGISTER NO DETECTED</span></div>` : '';
       document.getElementById('lastScanBox').innerHTML = `
-        <div style="color:var(--ink);font-size:1rem;font-weight:700;">${r.roll_no} ${r.student_name ? '&bull; ' + r.student_name : ''}</div>
+        <div style="color:var(--ink);font-size:1rem;font-weight:700;">${r.roll_no}</div>
         <div style="font-size:0.78rem;color:var(--muted);margin:3px 0;">
           ${r.subject_code || '-'} &bull; ${r.subject || '-'} &bull; ${r.exam_date || '-'} &bull; ${r.session || 'General'} &bull; Sem: ${r.semester || '-'}
         </div>
@@ -758,7 +755,6 @@
       editingIndex = idx;
       const r = records[idx];
       document.getElementById('editRoll').value = r.roll_no || '';
-      document.getElementById('editName').value = r.student_name || '';
       document.getElementById('editSubCode').value = r.subject_code || '';
       document.getElementById('editSubject').value = r.subject || '';
       document.getElementById('editDate').value = r.exam_date || '';
@@ -813,7 +809,6 @@
       });
       const payload = {
         roll_no: document.getElementById('editRoll').value,
-        student_name: document.getElementById('editName').value,
         subject_code: document.getElementById('editSubCode').value,
         subject: document.getElementById('editSubject').value,
         exam_date: document.getElementById('editDate').value,
@@ -919,11 +914,10 @@
         if (filterMode === 'mismatch' && !r.mismatch) return;
         if (filterMode === 'ok' && r.mismatch) return;
         if (filterMode === 'over' && !(r.over_marked || []).length) return;
-        const hay = `${r.roll_no} ${r.student_name || ''} ${r.subject_code || ''} ${r.subject || ''} ${r.exam_date || ''} ${r.session || ''} ${r.semester || ''}`.toLowerCase();
+        const hay = `${r.roll_no} ${r.subject_code || ''} ${r.subject || ''} ${r.exam_date || ''} ${r.session || ''} ${r.semester || ''}`.toLowerCase();
         if (q && !hay.includes(q)) return;
         body.innerHTML += `<tr>
           <td class="mono"><strong>${r.roll_no}</strong></td>
-          <td>${r.student_name || '-'}</td>
           <td class="mono">${r.subject_code || '-'}</td>
           <td>${r.subject || '-'}</td>
           <td class="mono">${r.exam_date || '-'}</td>
