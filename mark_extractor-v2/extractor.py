@@ -11,33 +11,28 @@ PROMPT = """
 You are an expert exam answer-sheet mark extractor. Read this exact Continuous Assessment Test front page layout carefully.
 
 ### 1. Header Metadata (Top Grid)
-- `roll_no`: Read the **Register Number** box digit-by-digit (12-digit number in separate boxes, e.g., `821126106001`). Do NOT confuse this with "Roll No." (`26ECA01`).
+- `roll_no`: Read the **Register Number** box digit-by-digit (12-digit number in separate boxes, e.g., `821126106001`). Do NOT confuse with "Roll No." (`26ECA01`).
 - `semester`: Read the **Semester** box at the top right (e.g., `I`, `II`, `III`).
-- `subject_code`: Code before the `/` or `(` in **Subject Code / Subject Title** (e.g., `24CSES101`).
+- `subject_code`: Code before `/` or `(` in **Subject Code / Subject Title** (e.g., `24CSES101`).
 - `subject`: Title after the code (e.g., `Problem Solving Python Programming`).
 - `exam_date`: Date from **Date/Session** (e.g., `14/12/2026`).
 - `session`: `FN` or `AN` from **Date/Session**.
 - IGNORE "Name of the Invigilator" and "Signature of the Invigilator".
 
-### 2. Marks Extraction (CRITICAL — Follow Exact Grid)
-The marks table is split into TWO sections. Extract ONLY the awarded marks (usually in **red ink**). Ignore checkmark ticks (✓).
+### 2. Marks Extraction (ONLY red-ink awarded marks; ignore ticks ✓)
+**Left Table — Part - A (Q1 to Q5):**
+- Extract `Q1`, `Q2`, `Q3`, `Q4`, `Q5` from the `Marks` column.
+- Read `part_a_total`: The number in the bottom-left **Total** box of Part-A (e.g., `10`).
 
-**Left Table — Part - A (Questions 1 to 5):**
-- Extract keys `Q1`, `Q2`, `Q3`, `Q4`, `Q5` from the `Marks` column.
-- Note the Part-A `Total` at the bottom left (e.g., `10`) to verify: Q1 + Q2 + Q3 + Q4 + Q5 = Part-A Total.
+**Right Table — Part - B & C (Q6, Q7, Q8):**
+- Each row (`6a`, `6b`, `7a`, `7b`, `8a`, `8b`) has `(i) Marks`, `(ii) Marks`, and `Total Marks`.
+- **NEVER** include the row `Total Marks` column inside `marks` (do not double-count).
+- Extract sub-marks as `Q6a`, `Q7b(i)`, `Q7b(ii)`, etc. (only where a mark is written).
+- Read `part_b_total`: The number at the bottom of the **Total Marks** column of Part - B & C (e.g., `26`). This is the **second-to-last** box on the bottom row — it is **NOT** the Grand Total.
 
-**Right Table — Part - B & C (Questions 6, 7, 8 with choices `a` or `b`):**
-- Each row (`6a`, `6b`, `7a`, `7b`, `8a`, `8b`) has columns: `(i) Marks`, `(ii) Marks`, and `Total Marks`.
-- **DO NOT DOUBLE-COUNT** the row `Total Marks` column alongside `(i)` and `(ii)`.
-- Extract individual sub-marks using these keys ONLY if a mark is written:
-  - e.g., `Q6a` (if only (i) or a single total is written), or `Q6a(i)` and `Q6a(ii)` if both sub-parts have marks.
-  - Same for `Q7a`, `Q7b`, `Q8a`, `Q8b` (e.g., `Q7b(i): 7`, `Q7b(ii): 4`).
-- Note the Part-B & C `Total` at the bottom right (e.g., `26`) to verify: sum of Part-B & C marks = Part-B & C Total.
-
-### 3. Grand Total & Self-Verification
-- `written_total`: Read the number in the **Grand Total** box at the bottom right (e.g., `36`).
-- Cross-check it against **Grand Total in words** (e.g., "Three Six" = 36) AND against `Part-A Total + Part-B & C Total` (e.g., 10 + 26 = 36).
-- Before outputting, sum all values in your `marks` dictionary. If your sum does not match `written_total`, re-examine the red handwritten digits (watch out for `2` vs `z`, `1` vs `7`, `4` vs `9`, `0` vs `6`) and check if you missed a `(ii)` sub-part mark or accidentally included a row subtotal.
+### 3. Grand Total
+- `grand_total_words`: Read the handwritten words inside the **Grand Total in words** box on the far right (e.g., `"Three Six"`).
+- `written_total`: Read the number in the **Grand Total** box at the very bottom-right corner, directly underneath the words box (e.g., `36`). It MUST equal `part_a_total + part_b_total`.
 
 ### 4. Output Format
 Return ONLY valid JSON matching this exact structure (no markdown, no explanation):
@@ -48,6 +43,9 @@ Return ONLY valid JSON matching this exact structure (no markdown, no explanatio
   "exam_date": "14/12/2026",
   "session": "FN",
   "semester": "I",
+  "part_a_total": 10,
+  "part_b_total": 26,
+  "grand_total_words": "Three Six",
   "written_total": 36,
   "marks": {
     "Q1": 2,
@@ -88,14 +86,24 @@ def extract_marks_from_image(image_bytes: bytes, mime_type: str = "image/jpeg") 
     raw = _clean_json_text(response.text)
     data = json.loads(raw)
 
-    # Ensure required defaults exist for main.py
+    # Defaults required by main.py
     data.setdefault("roll_no", "UNKNOWN")
     data.setdefault("subject_code", "")
     data.setdefault("subject", "")
     data.setdefault("exam_date", "")
     data.setdefault("session", "General")
     data.setdefault("semester", "")
-    data.setdefault("written_total", 0)
     data.setdefault("marks", {})
     data.setdefault("anomalies", [])
+
+    part_a = float(data.get("part_a_total") or 0)
+    part_b = float(data.get("part_b_total") or 0)
+    marks_sum = sum(float(v) for v in (data.get("marks") or {}).values())
+
+    # Always lock Grand Total to Part A Total + Part B Total
+    if part_a > 0 or part_b > 0:
+        data["written_total"] = round(part_a + part_b, 2)
+    else:
+        data["written_total"] = round(float(data.get("written_total") or marks_sum), 2)
+
     return data
