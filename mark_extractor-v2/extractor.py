@@ -144,7 +144,7 @@ _OCR_DIGIT_MAP = str.maketrans({
 })
 
 
-def _preprocess_image(image_bytes: bytes, mime_type: str, high_res: bool = False) -> Tuple[bytes, str]:
+def _preprocess_image(image_bytes: bytes, mime_type: str) -> Tuple[bytes, str]:
     """Fix EXIF rotation and gently boost readability while preserving red ink."""
     if Image is None or not image_bytes:
         return image_bytes, mime_type
@@ -163,29 +163,21 @@ def _preprocess_image(image_bytes: bytes, mime_type: str, high_res: bool = False
 
             w, h = im.size
             max_side = max(w, h)
-            if high_res:
-                min_target, max_target, hard_cap, quality = 1500, 2200, 2800, 92
-                down_target = 2400
-            else:
-                # Skip resize when already in the browser-compressed sweet spot (1000..1900px)
-                min_target, max_target, hard_cap, quality = 1000, 1550, 1900, 86
-                down_target = 1600
-
-            if 0 < max_side < min_target:
-                scale = min(max_target / max_side, 2.2)
-                im = im.resize((int(round(w * scale)), int(round(h * scale))), Image.Resampling.BILINEAR)
-            elif max_side > hard_cap:
-                scale = down_target / max_side
-                im = im.resize((int(round(w * scale)), int(round(h * scale))), Image.Resampling.BILINEAR)
+            if 0 < max_side < 1600:
+                scale = min(2400 / max_side, 2.5)
+                im = im.resize((int(round(w * scale)), int(round(h * scale))), Image.Resampling.LANCZOS)
+            elif max_side > 3200:
+                scale = 2800 / max_side
+                im = im.resize((int(round(w * scale)), int(round(h * scale))), Image.Resampling.LANCZOS)
 
             # Mild enhancements keep faint red-ink marks crisp without blowing out paper texture
-            im = ImageEnhance.Contrast(im).enhance(1.16)
-            im = ImageEnhance.Color(im).enhance(1.10)
-            im = ImageEnhance.Sharpness(im).enhance(1.25)
+            im = ImageEnhance.Contrast(im).enhance(1.18)
+            im = ImageEnhance.Color(im).enhance(1.12)
+            im = ImageEnhance.Sharpness(im).enhance(1.35)
 
             out = BytesIO()
-            # subsampling=0 (4:4:4) keeps red ink crisp; optimize=False avoids slow CPU pass on free tier
-            im.save(out, format="JPEG", quality=quality, subsampling=0)
+            # subsampling=0 (4:4:4) preserves razor-sharp red ink edges
+            im.save(out, format="JPEG", quality=95, subsampling=0, optimize=True)
             return out.getvalue(), "image/jpeg"
     except Exception:
         return image_bytes, mime_type
@@ -513,44 +505,32 @@ def _score_result(data: Dict[str, Any], uncertain_fields: List[str], remaining_d
 
 def _normalize_mime(mime_type: str) -> str:
     m = (mime_type or "image/jpeg").strip().lower()
-    if m == "image/jpg" or m == "image/pjpeg":
-        return "image/jpeg"
-    if not m.startswith("image/"):
+    if m in ("image/jpg", "image/pjpeg") or not m.startswith("image/"):
         return "image/jpeg"
     return m
 
 
-# Remember at runtime if the connected Gemini model rejects media_resolution / thinking_config
 _SUPPORTS_MEDIA_RES: Optional[bool] = None
 
 
-def _build_config(high_res: bool = False, include_media_res: bool = True) -> types.GenerateContentConfig:
+def _build_config() -> types.GenerateContentConfig:
     kwargs: Dict[str, Any] = {
         "temperature": 0.0,
         "response_mime_type": "application/json",
     }
-    if include_media_res and _SUPPORTS_MEDIA_RES is not False and hasattr(types, "MediaResolution"):
-        if high_res and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_HIGH"):
-            kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_HIGH
-        elif not high_res and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_MEDIUM"):
-            kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_MEDIUM
+    if _SUPPORTS_MEDIA_RES is not False and hasattr(types, "MediaResolution") and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_HIGH"):
+        kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_HIGH
     return types.GenerateContentConfig(**kwargs)
 
 
-def _call_gemini(
-    image_bytes: bytes,
-    mime_type: str,
-    prompt: str,
-    models: List[str],
-    high_res: bool = False,
-) -> str:
+def _call_gemini(image_bytes: bytes, mime_type: str, prompt: str, models: List[str]) -> str:
     global _SUPPORTS_MEDIA_RES
     last_err: Optional[Exception] = None
     safe_mime = _normalize_mime(mime_type)
-    config = _build_config(high_res=high_res, include_media_res=True)
+    config = _build_config()
 
     for model_name in models:
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 response = client.models.generate_content(
                     model=model_name,
@@ -574,62 +554,40 @@ def _call_gemini(
                     or "invalid argument" in msg
                     or "unknown name" in msg
                 )
-                # If any optional config param triggers 400 INVALID_ARGUMENT, strip it immediately and cache
-                if is_invalid_arg and "thinking_config" in dumped:
-                    dumped.pop("thinking_config", None)
-                    config = types.GenerateContentConfig(**dumped)
-                    continue
                 if is_invalid_arg and "media_resolution" in dumped:
                     _SUPPORTS_MEDIA_RES = False
-                    dumped.pop("media_resolution", None)
-                    config = types.GenerateContentConfig(**dumped)
+                    config = types.GenerateContentConfig(
+                        temperature=0.0,
+                        response_mime_type="application/json",
+                    )
                     continue
                 if any(k in msg for k in ("404", "not found", "unsupported")):
                     break
                 if any(k in msg for k in ("503", "429", "unavailable", "overload", "high demand", "resource_exhausted", "quota")):
-                    # Fail fast to next fallback model when multiple models exist; brief retry otherwise
-                    if len(models) > 1 and model_name != models[-1]:
-                        break
-                    if attempt == 0:
-                        time.sleep(0.8)
-                        continue
-                    break
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
                 raise
 
     raise RuntimeError(f"Gemini extraction failed: {last_err}")
 
 
 def extract_marks_from_image(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
-    t_total0 = time.perf_counter()
+    proc_bytes, proc_mime = _preprocess_image(image_bytes, mime_type)
 
-    # Pass 1: Fast medium-resolution, zero-thinking extraction
-    t_pre0 = time.perf_counter()
-    fast_bytes, fast_mime = _preprocess_image(image_bytes, mime_type, high_res=False)
-    preprocess_ms = round((time.perf_counter() - t_pre0) * 1000)
-
-    t_p10 = time.perf_counter()
-    pass1_text = _call_gemini(fast_bytes, fast_mime, PROMPT, [MODEL_NAME], high_res=False)
-    pass1_ms = round((time.perf_counter() - t_p10) * 1000)
-
+    # Pass 1: High-resolution initial extraction
+    pass1_text = _call_gemini(proc_bytes, proc_mime, PROMPT, [MODEL_NAME])
     pass1_raw = _parse_json_response(pass1_text)
     best_data, best_uncertain, best_dups = _sanitize_result(pass1_raw)
-    all_issues = _find_consistency_issues(best_data, best_uncertain, best_dups)
-    # Only trigger Pass 2 on real math/total/roll-number/double-count errors (saves free-tier time & quota)
-    hard_issues = [i for i in all_issues if "Uncertain handwritten fields" not in i]
+    issues = _find_consistency_issues(best_data, best_uncertain, best_dups)
 
-    pass2_ms = 0
-    pass2_triggered = False
-
-    if hard_issues:
-        pass2_triggered = True
-        t_p20 = time.perf_counter()
+    # Pass 2: Targeted handwriting verification ONLY when inconsistencies or uncertainty exist
+    if issues:
         try:
-            hi_bytes, hi_mime = _preprocess_image(image_bytes, mime_type, high_res=True)
             verify_prompt = VERIFY_PROMPT_TEMPLATE.format(
-                issues="\n".join(f"- {issue}" for issue in hard_issues),
+                issues="\n".join(f"- {issue}" for issue in issues),
                 previous_json=json.dumps(best_data, indent=2),
             )
-            pass2_text = _call_gemini(hi_bytes, hi_mime, verify_prompt, VERIFY_MODELS, high_res=True)
+            pass2_text = _call_gemini(proc_bytes, proc_mime, verify_prompt, VERIFY_MODELS)
             pass2_raw = _parse_json_response(pass2_text)
             cand_data, cand_uncertain, cand_dups = _sanitize_result(pass2_raw)
             if _score_result(cand_data, cand_uncertain, cand_dups) < _score_result(best_data, best_uncertain, best_dups):
@@ -637,7 +595,6 @@ def extract_marks_from_image(image_bytes: bytes, mime_type: str = "image/jpeg") 
         except Exception:
             # Keep Pass 1 result if verification call is temporarily unavailable
             pass
-        pass2_ms = round((time.perf_counter() - t_p20) * 1000)
 
     # Record any remaining discrepancy clearly so evaluators catch true errors
     final_issues = _find_consistency_issues(best_data, best_uncertain, best_dups)
@@ -651,11 +608,4 @@ def extract_marks_from_image(image_bytes: bytes, mime_type: str = "image/jpeg") 
     if not best_data.get("session"):
         best_data["session"] = "General"
 
-    best_data["timing_ms"] = {
-        "preprocess_ms": preprocess_ms,
-        "pass1_ms": pass1_ms,
-        "pass2_ms": pass2_ms,
-        "total_ms": round((time.perf_counter() - t_total0) * 1000),
-        "pass2_triggered": pass2_triggered,
-    }
     return best_data

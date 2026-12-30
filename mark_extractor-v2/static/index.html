@@ -874,7 +874,7 @@
                 <button class="btn btn-glass" onclick="rotatePreview()">Rotate 90&deg;</button>
                 <button class="btn btn-danger" onclick="stopCamera()">Stop</button>
               </div>
-              <p style="font-size:0.75rem;color:var(--ink-3);margin-top:10px;">Photos are compressed on your device before upload for faster scanning.</p>
+              <p style="font-size:0.75rem;color:var(--ink-3);margin-top:10px;">Full-resolution single-page capture for maximum handwriting accuracy.</p>
             </div>
 
             <div id="uploadPanel" style="display:none;">
@@ -884,7 +884,7 @@
                   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 </div>
                 <h3 style="font-size:1.05rem;font-weight:700;margin-bottom:5px;letter-spacing:-0.02em;">Drop Photos or PDF Here</h3>
-                <p style="font-size:0.83rem;color:var(--ink-2);">JPG, PNG, WEBP or multi-page PDFs (2 pages scanned in parallel)</p>
+                <p style="font-size:0.83rem;color:var(--ink-2);">JPG, PNG, WEBP or PDF (high-quality 1-page-at-a-time scan)</p>
                 <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple hidden />
               </div>
               <div id="pdfProgress" class="progress-pill"></div>
@@ -1150,7 +1150,7 @@
 
     const meta = {
       dashboard: ['Dashboard', 'Analytics, pass rate, score distribution, and recent scans.'],
-      scanner: ['Scan & Upload', 'Fast browser-compressed capture and 2-at-a-time PDF batch scanning.'],
+      scanner: ['Scan & Upload', 'High-quality single-page capture with full handwriting verification.'],
       records: ['Records', 'Search, filter, side-by-side editing, and individual PDF mark slips.'],
       export: ['Export Center', 'Download PDF, Excel, CSV, or JSON filtered by active session.'],
       settings: ['Rules & Admin', 'Exam rules, PDF header, admin accounts, and recovery keys.']
@@ -1481,11 +1481,8 @@
       const video = document.getElementById('cameraVideo');
       if (!video.srcObject) { toast('Tap Start Camera first'); return; }
       const canvas = document.getElementById('captureCanvas');
-      const maxDim = 1550;
-      const w = video.videoWidth || 1280, h = video.videoHeight || 720;
-      const scale = Math.max(w, h) > maxDim ? maxDim / Math.max(w, h) : 1;
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
       const ctx = canvas.getContext('2d');
       ctx.save();
       ctx.translate(canvas.width / 2, canvas.height / 2);
@@ -1494,33 +1491,8 @@
       ctx.restore();
       canvas.toBlob(blob => {
         if (!blob) return;
-        uploadFiles([new File([blob], `capture_${Date.now()}.jpg`, { type: 'image/jpeg' })], true);
-      }, 'image/jpeg', 0.86);
-    }
-
-    async function compressImageForUpload(file) {
-      if (!file.type || !file.type.startsWith('image/')) return file;
-      if (file.size <= 260 * 1024) return file;
-      return new Promise(resolve => {
-        const img = new Image();
-        const url = URL.createObjectURL(file);
-        img.onload = () => {
-          URL.revokeObjectURL(url);
-          const maxDim = 1550;
-          const m = Math.max(img.width, img.height);
-          const scale = m > maxDim ? maxDim / m : 1;
-          const c = document.createElement('canvas');
-          c.width = Math.round(img.width * scale);
-          c.height = Math.round(img.height * scale);
-          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          c.toBlob(blob => {
-            if (!blob || blob.size >= file.size) { resolve(file); return; }
-            resolve(new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }));
-          }, 'image/jpeg', 0.86);
-        };
-        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
-        img.src = url;
-      });
+        uploadFiles([new File([blob], `capture_${Date.now()}.jpg`, { type: 'image/jpeg' })]);
+      }, 'image/jpeg', 0.95);
     }
 
     function setFilter(mode) {
@@ -1593,15 +1565,15 @@
       return data;
     }
 
-    async function uploadFiles(files, alreadyCompressed = false) {
+    async function uploadFiles(files) {
       document.getElementById('cameraWrap').classList.add('scanning');
       document.getElementById('dropzone').classList.add('scanning');
       const prog = document.getElementById('pdfProgress');
       const sess = document.getElementById('scanSessionInput').value.trim() || 'General';
-      let last = null, lastIdx = -1, dupFlag = false, lastTiming = null, lastClientMs = 0;
+      let last = null, lastIdx = -1, dupFlag = false;
 
       document.getElementById('lastScanBox').innerHTML =
-        `<div style="color:var(--accent-deep);font-weight:600;"><span class="scan-spinner"></span>Scanning sheet &amp; verifying marks...</div>`;
+        `<div style="color:var(--accent-deep);font-weight:600;"><span class="scan-spinner"></span>Running high-quality scan &amp; verifying marks...</div>`;
 
       for (const file of files) {
         const isPdf = file.type === 'application/pdf' || (file.name || '').toLowerCase().endsWith('.pdf');
@@ -1612,53 +1584,36 @@
             const buf = await file.arrayBuffer();
             const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
             const total = pdf.numPages;
-            const BATCH_SIZE = 2;
-            let completed = 0;
 
-            for (let start = 1; start <= total; start += BATCH_SIZE) {
-              const end = Math.min(total, start + BATCH_SIZE - 1);
-              prog.textContent = start === end
-                ? `Scanning page ${start} of ${total} (${file.name})...`
-                : `Scanning pages ${start}–${end} of ${total} (${file.name})...`;
-              const pageJobs = [];
-              for (let pageNum = start; pageNum <= end; pageNum++) {
-                const page = await pdf.getPage(pageNum);
-                const viewport = page.getViewport({ scale: 1.85 });
-                const canvas = document.createElement('canvas');
-                canvas.width = viewport.width;
-                canvas.height = viewport.height;
-                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
-                const pageFile = new File([blob], `${file.name}_p${pageNum}.jpg`, { type: 'image/jpeg' });
-                pageJobs.push(
-                  scanSingleBlob(pageFile, sess)
-                    .then(data => ({ ok: true, pageNum, data }))
-                    .catch(err => ({ ok: false, pageNum, err }))
-                );
-              }
-              const batchResults = await Promise.all(pageJobs);
-              batchResults.filter(item => item.ok).sort((a, b) => a.data.index - b.data.index).forEach(item => {
-                if (typeof item.data.index === 'number' && item.data.index >= 0) {
-                  records[item.data.index] = item.data.record;
-                  lastIdx = item.data.index;
+            for (let pageNum = 1; pageNum <= total; pageNum++) {
+              prog.textContent = `Scanning page ${pageNum} of ${total} (${file.name})...`;
+              const page = await pdf.getPage(pageNum);
+              const viewport = page.getViewport({ scale: 2.5 });
+              const canvas = document.createElement('canvas');
+              canvas.width = viewport.width;
+              canvas.height = viewport.height;
+              await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+              const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+              const pageFile = new File([blob], `${file.name}_p${pageNum}.png`, { type: 'image/png' });
+
+              try {
+                const data = await scanSingleBlob(pageFile, sess);
+                if (typeof data.index === 'number' && data.index >= 0) {
+                  records[data.index] = data.record;
+                  lastIdx = data.index;
                 } else {
-                  records.push(item.data.record);
+                  records.push(data.record);
                   lastIdx = records.length - 1;
                 }
-                last = item.data.record;
-                dupFlag = !!item.data.duplicate;
-                lastTiming = item.data.timing_ms || null;
-                lastClientMs = item.data._client_ms || 0;
-              });
-              for (const item of batchResults) {
-                completed++;
-                if (!item.ok && item.err.message !== 'Unauthorized') toast(`Page ${item.pageNum} error: ${item.err.message}`);
+                last = data.record;
+                dupFlag = !!data.duplicate;
+                renderLastScan(last, lastIdx, dupFlag);
+                renderAll();
+              } catch (pageErr) {
+                if (pageErr.message !== 'Unauthorized') toast(`Page ${pageNum} error: ${pageErr.message}`);
               }
-              if (last) renderLastScan(last, lastIdx, dupFlag, lastTiming, lastClientMs);
-              renderAll();
-              prog.textContent = `Scanned ${completed} of ${total} pages (${file.name})`;
             }
-            prog.textContent = `Done! Scanned ${total} pages.`;
+            prog.textContent = `Done! Scanned ${total} pages from ${file.name}.`;
             toast(`Finished ${total} pages`);
             setTimeout(() => { prog.style.display = 'none'; }, 3500);
           } catch (err) {
@@ -1667,8 +1622,7 @@
           }
         } else {
           try {
-            const optimized = alreadyCompressed ? file : await compressImageForUpload(file);
-            const data = await scanSingleBlob(optimized, sess);
+            const data = await scanSingleBlob(file, sess);
             if (Array.isArray(data.records) && data.records.length > 0) {
               records.push(...data.records);
               last = data.records[data.records.length - 1];
@@ -1679,9 +1633,7 @@
               lastIdx = data.index;
             }
             dupFlag = !!data.duplicate;
-            lastTiming = data.timing_ms || null;
-            lastClientMs = data._client_ms || 0;
-            toast(dupFlag ? `Duplicate Register No ${last.roll_no}` : `Scanned ${last.roll_no} (${(lastClientMs / 1000).toFixed(1)}s)`);
+            toast(dupFlag ? `Duplicate Register No ${last.roll_no}` : `Scanned ${last.roll_no}`);
           } catch (err) {
             if (err.message !== 'Unauthorized') toast(`Error: ${err.message}`);
           }
@@ -1689,7 +1641,7 @@
       }
       document.getElementById('cameraWrap').classList.remove('scanning');
       document.getElementById('dropzone').classList.remove('scanning');
-      if (last) renderLastScan(last, lastIdx, dupFlag, lastTiming, lastClientMs);
+      if (last) renderLastScan(last, lastIdx, dupFlag);
       renderAll();
     }
 
