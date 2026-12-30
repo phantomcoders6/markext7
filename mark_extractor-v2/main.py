@@ -9,7 +9,7 @@ from typing import Dict, List, Optional
 import pymupdf as fitz  # PyMuPDF (no deprecation warning)
 import qrcode
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,9 +22,11 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Image as RLImage
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+import auth
 from extractor import extract_marks_from_image
 
 load_dotenv()
+auth.seed_admin_from_env()
 
 app = FastAPI(title="MarkFlow Studio Pro v3")
 
@@ -133,6 +135,30 @@ class SettingsIn(BaseModel):
     question_max: Dict[str, float] = {}
 
 
+class LoginIn(BaseModel):
+    identifier: str
+    password: str
+
+
+class RegisterAdminIn(BaseModel):
+    username: str
+    password: str
+    email: str = ""
+    full_name: str = ""
+    setup_code: str = ""
+
+
+class ForgotPasswordIn(BaseModel):
+    username: str
+    recovery_key: str
+    new_password: str
+
+
+class ForgotUsernameIn(BaseModel):
+    recovery_key: str
+    email: str = ""
+
+
 @app.get("/")
 def serve_home():
     return FileResponse("static/index.html")
@@ -143,18 +169,88 @@ def serve_manifest():
     return FileResponse("static/manifest.json", media_type="application/manifest+json")
 
 
+@app.get("/auth/status")
+def auth_status(request: Request):
+    return auth.auth_status_payload(request)
+
+
+@app.post("/auth/login")
+def auth_login(payload: LoginIn, request: Request, response: Response):
+    user = auth.authenticate_user(request, payload.identifier, payload.password)
+    auth.set_session_cookie(response, user, request)
+    return {"status": "ok", "user": auth._public_user(user)}
+
+
+@app.post("/auth/register")
+def auth_register(payload: RegisterAdminIn, request: Request, response: Response):
+    user, recovery_key = auth.register_admin(
+        request,
+        username=payload.username,
+        password=payload.password,
+        email=payload.email,
+        full_name=payload.full_name,
+        setup_code=payload.setup_code,
+    )
+    # Sign in automatically when registering the first admin or when not already signed in
+    if auth.get_current_user(request) is None:
+        auth.set_session_cookie(response, user, request)
+    return {"status": "ok", "user": auth._public_user(user), "recovery_key": recovery_key}
+
+
+@app.post("/auth/logout")
+def auth_logout(response: Response):
+    auth.clear_session_cookie(response)
+    return {"status": "ok"}
+
+
+@app.post("/auth/forgot-password")
+def auth_forgot_password(payload: ForgotPasswordIn, request: Request):
+    user, new_recovery_key = auth.reset_password_with_recovery(
+        request,
+        username=payload.username,
+        recovery_key=payload.recovery_key,
+        new_password=payload.new_password,
+    )
+    return {
+        "status": "ok",
+        "username": user["username"],
+        "recovery_key": new_recovery_key,
+    }
+
+
+@app.post("/auth/forgot-username")
+def auth_forgot_username(payload: ForgotUsernameIn, request: Request):
+    username = auth.recover_username_with_key(
+        request,
+        recovery_key=payload.recovery_key,
+        email=payload.email,
+    )
+    return {"status": "ok", "username": username}
+
+
+@app.post("/auth/rotate-recovery-key")
+def auth_rotate_key(current_user: dict = Depends(auth.require_admin)):
+    new_key = auth.rotate_recovery_key_for_user(current_user["username"])
+    return {"status": "ok", "recovery_key": new_key}
+
+
+@app.get("/auth/admins")
+def auth_list_admins(_: dict = Depends(auth.require_admin)):
+    return {"admins": auth.list_admins_public()}
+
+
 @app.get("/records")
-def get_records():
+def get_records(_: dict = Depends(auth.require_admin)):
     return {"records": RECORDS, "settings": SETTINGS}
 
 
 @app.get("/settings")
-def get_settings():
+def get_settings(_: dict = Depends(auth.require_admin)):
     return {"settings": SETTINGS}
 
 
 @app.put("/settings")
-def update_settings(payload: SettingsIn):
+def update_settings(payload: SettingsIn, _: dict = Depends(auth.require_admin)):
     global SETTINGS
     SETTINGS = {**DEFAULT_SETTINGS, **payload.model_dump()}
     save_json(SETTINGS_FILE, SETTINGS)
@@ -168,6 +264,7 @@ def update_settings(payload: SettingsIn):
 async def scan_sheet(
     file: UploadFile = File(...),
     session: str = Form("General"),
+    _: dict = Depends(auth.require_admin),
 ):
     content_type = file.content_type or ""
     filename = (file.filename or "").lower()
@@ -250,13 +347,14 @@ async def scan_sheet(
             "index": last_index,
             "duplicate": any_duplicate,
             "duplicate_count": total_dup_count,
+            "timing_ms": added_records[-1].get("timing_ms"),
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.put("/records/{index}")
-def update_record(index: int, payload: UpdateRecordIn):
+def update_record(index: int, payload: UpdateRecordIn, _: dict = Depends(auth.require_admin)):
     if not (0 <= index < len(RECORDS)):
         raise HTTPException(status_code=404, detail="Record not found.")
     rec = RECORDS[index]
@@ -282,7 +380,7 @@ def update_record(index: int, payload: UpdateRecordIn):
 
 
 @app.delete("/delete/{index}")
-def delete_record(index: int):
+def delete_record(index: int, _: dict = Depends(auth.require_admin)):
     global LAST_DELETED
     if 0 <= index < len(RECORDS):
         removed = RECORDS.pop(index)
@@ -293,7 +391,7 @@ def delete_record(index: int):
 
 
 @app.post("/undo-delete")
-def undo_delete():
+def undo_delete(_: dict = Depends(auth.require_admin)):
     global LAST_DELETED
     if not LAST_DELETED:
         raise HTTPException(status_code=404, detail="Nothing to undo.")
@@ -306,7 +404,7 @@ def undo_delete():
 
 
 @app.post("/clear")
-def clear_records():
+def clear_records(_: dict = Depends(auth.require_admin)):
     global LAST_DELETED
     RECORDS.clear()
     LAST_DELETED = None
@@ -322,7 +420,7 @@ def filter_by_session(session: str) -> List[dict]:
 
 @app.get("/export")
 @app.get("/export/xlsx")
-def export_excel(session: str = "__ALL__"):
+def export_excel(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
     items = filter_by_session(session)
     wb = Workbook()
     ws = wb.active
@@ -398,7 +496,7 @@ def export_excel(session: str = "__ALL__"):
 
 
 @app.get("/export/csv")
-def export_csv(session: str = "__ALL__"):
+def export_csv(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
     items = filter_by_session(session)
     sio = StringIO()
     writer = csv.writer(sio)
@@ -428,7 +526,7 @@ def export_csv(session: str = "__ALL__"):
 
 
 @app.get("/export/json")
-def export_json(session: str = "__ALL__"):
+def export_json(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
     items = filter_by_session(session)
     buf = BytesIO(json.dumps(items, indent=2).encode("utf-8"))
     return StreamingResponse(
@@ -439,7 +537,7 @@ def export_json(session: str = "__ALL__"):
 
 
 @app.get("/export/pdf")
-def export_pdf(session: str = "__ALL__"):
+def export_pdf(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
     items = filter_by_session(session)
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=20, rightMargin=20, topMargin=22, bottomMargin=22)
@@ -508,7 +606,7 @@ def export_pdf(session: str = "__ALL__"):
 
 
 @app.get("/export/student/{index}/pdf")
-def export_student_pdf(index: int):
+def export_student_pdf(index: int, _: dict = Depends(auth.require_admin)):
     if not (0 <= index < len(RECORDS)):
         raise HTTPException(status_code=404, detail="Record not found.")
     rec = RECORDS[index]
