@@ -1,498 +1,641 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#eef4f1" />
+  <meta name="theme-color" content="#0d6e52" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.json" />
-  <title>MarkFlow Studio Pro</title>
+  <title>MarkFlow Studio — iOS Liquid Glass</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
+    /* ========= Apple iOS Liquid Glass Tokens ========= */
     :root {
-      --bg-base: #eef3f1;
-      --glass: rgba(255, 255, 255, 0.72);
-      --glass-strong: rgba(255, 255, 255, 0.90);
-      --glass-subtle: rgba(255, 255, 255, 0.50);
-      --hairline: rgba(15, 23, 20, 0.08);
-      --spec: rgba(255, 255, 255, 0.92);
-      --ink: #0f1c16;
-      --ink-secondary: #4e6359;
-      --ink-tertiary: #7d9288;
-      --accent: #059669;
-      --accent-bright: #10b981;
-      --accent-deep: #047857;
-      --accent-soft: rgba(16, 185, 129, 0.13);
-      --danger: #e11d48;
-      --danger-soft: rgba(225, 29, 72, 0.11);
-      --warn: #b45309;
-      --warn-soft: rgba(245, 158, 11, 0.14);
-      --radius-xl: 26px;
-      --radius-lg: 20px;
-      --radius-md: 14px;
-      --radius-sm: 11px;
-      --shadow-card: 0 10px 36px rgba(15, 28, 22, 0.06), 0 1px 2px rgba(15, 28, 22, 0.04), inset 0 1px 0 var(--spec);
-      --shadow-float: 0 22px 54px rgba(15, 28, 22, 0.14), 0 2px 6px rgba(15, 28, 22, 0.06), inset 0 1px 0 var(--spec);
-      --spring: cubic-bezier(0.22, 1, 0.36, 1);
-      --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Plus Jakarta Sans', system-ui, sans-serif;
+      --font-ios: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif;
       --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+      /* Light Glass Wallpaper */
+      --wall-bg: #dbeee6;
+      --orb-1: rgba(16, 185, 129, 0.58);
+      --orb-2: rgba(56, 189, 248, 0.50);
+      --orb-3: rgba(52, 211, 153, 0.54);
+      --orb-4: rgba(13, 148, 136, 0.48);
+      --orb-5: rgba(255, 255, 255, 0.80);
+
+      /* True Translucent Glass Surfaces */
+      --glass-bg: rgba(255, 255, 255, 0.44);
+      --glass-bg-hover: rgba(255, 255, 255, 0.56);
+      --glass-strong: rgba(255, 255, 255, 0.62);
+      --glass-input: rgba(255, 255, 255, 0.50);
+      --glass-input-focus: rgba(255, 255, 255, 0.82);
+      --glass-border: rgba(255, 255, 255, 0.68);
+      --glass-hairline: rgba(15, 28, 22, 0.10);
+      --glass-spec: inset 0 1px 0 rgba(255, 255, 255, 0.88), inset 1px 0 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.22);
+      --glass-shadow: 0 18px 46px rgba(6, 52, 38, 0.12), 0 2px 6px rgba(6, 52, 38, 0.06);
+      --glass-shadow-deep: 0 28px 70px rgba(6, 40, 30, 0.20), 0 4px 12px rgba(6, 40, 30, 0.08);
+
+      --ink: #071913;
+      --ink-2: rgba(7, 25, 19, 0.68);
+      --ink-3: rgba(7, 25, 19, 0.46);
+
+      --accent: #059669;
+      --accent-glow: #10b981;
+      --accent-deep: #047857;
+      --accent-tint: rgba(16, 185, 129, 0.18);
+      --danger: #e11d48;
+      --danger-tint: rgba(225, 29, 72, 0.15);
+      --warn: #b45309;
+      --warn-tint: rgba(245, 158, 11, 0.20);
+      --seg-track: rgba(7, 25, 19, 0.08);
+      --seg-thumb: rgba(255, 255, 255, 0.88);
+      --modal-bg: rgba(240, 250, 246, 0.72);
+    }
+
+    html[data-theme="dark"] {
+      --wall-bg: #04110d;
+      --orb-1: rgba(16, 185, 129, 0.44);
+      --orb-2: rgba(14, 165, 233, 0.36);
+      --orb-3: rgba(20, 184, 166, 0.42);
+      --orb-4: rgba(5, 150, 105, 0.38);
+      --orb-5: rgba(56, 189, 248, 0.20);
+
+      --glass-bg: rgba(255, 255, 255, 0.09);
+      --glass-bg-hover: rgba(255, 255, 255, 0.14);
+      --glass-strong: rgba(255, 255, 255, 0.13);
+      --glass-input: rgba(255, 255, 255, 0.08);
+      --glass-input-focus: rgba(255, 255, 255, 0.15);
+      --glass-border: rgba(255, 255, 255, 0.20);
+      --glass-hairline: rgba(255, 255, 255, 0.10);
+      --glass-spec: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 1px 0 0 rgba(255, 255, 255, 0.10), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+      --glass-shadow: 0 20px 54px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28);
+      --glass-shadow-deep: 0 32px 84px rgba(0, 0, 0, 0.62), 0 4px 16px rgba(0, 0, 0, 0.4);
+
+      --ink: #f2fbf7;
+      --ink-2: rgba(242, 251, 247, 0.72);
+      --ink-3: rgba(242, 251, 247, 0.48);
+
+      --accent: #34d399;
+      --accent-glow: #10b981;
+      --accent-deep: #6ee7b7;
+      --accent-tint: rgba(52, 211, 153, 0.20);
+      --danger: #fb7185;
+      --danger-tint: rgba(251, 113, 133, 0.20);
+      --warn: #fbbf24;
+      --warn-tint: rgba(251, 191, 36, 0.20);
+      --seg-track: rgba(255, 255, 255, 0.10);
+      --seg-thumb: rgba(255, 255, 255, 0.22);
+      --modal-bg: rgba(10, 26, 20, 0.72);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
+    html, body { min-height: 100%; }
+
     body {
-      font-family: var(--font-sans);
+      font-family: var(--font-ios);
       color: var(--ink);
-      min-height: 100vh;
-      background:
-        radial-gradient(60% 55% at 8% 8%, rgba(209, 250, 229, 0.72) 0%, transparent 60%),
-        radial-gradient(50% 50% at 92% 12%, rgba(224, 242, 254, 0.58) 0%, transparent 58%),
-        radial-gradient(55% 55% at 80% 92%, rgba(167, 243, 208, 0.52) 0%, transparent 60%),
-        radial-gradient(50% 45% at 18% 88%, rgba(241, 245, 249, 0.90) 0%, transparent 60%),
-        var(--bg-base);
-      background-attachment: fixed;
+      background: var(--wall-bg);
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
       overflow-x: hidden;
+      transition: background 0.45s var(--spring), color 0.35s ease;
     }
 
-    .app-shell { display: flex; min-height: 100vh; opacity: 1; transition: opacity 0.35s var(--spring); }
+    /* ========= Living iOS Mesh Wallpaper (gives glass real refraction & depth) ========= */
+    .wallpaper {
+      position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+    }
+    .orb {
+      position: absolute; border-radius: 999px; filter: blur(80px);
+      will-change: transform; opacity: 0.95;
+    }
+    .orb-1 { width: 52vw; height: 52vw; max-width: 680px; max-height: 680px; top: -14%; left: -10%; background: var(--orb-1); animation: drift1 22s ease-in-out infinite alternate; }
+    .orb-2 { width: 46vw; height: 46vw; max-width: 600px; max-height: 600px; top: 4%; right: -12%; background: var(--orb-2); animation: drift2 26s ease-in-out infinite alternate; }
+    .orb-3 { width: 48vw; height: 48vw; max-width: 620px; max-height: 620px; bottom: -16%; right: 6%; background: var(--orb-3); animation: drift3 24s ease-in-out infinite alternate; }
+    .orb-4 { width: 44vw; height: 44vw; max-width: 560px; max-height: 560px; bottom: -12%; left: 10%; background: var(--orb-4); animation: drift1 28s ease-in-out infinite alternate-reverse; }
+    .orb-5 { width: 32vw; height: 32vw; max-width: 420px; max-height: 420px; top: 38%; left: 38%; background: var(--orb-5); animation: drift2 20s ease-in-out infinite alternate-reverse; }
+
+    @keyframes drift1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(60px, 40px) scale(1.12); } }
+    @keyframes drift2 { from { transform: translate(0, 0) scale(1.06); } to { transform: translate(-55px, 65px) scale(0.95); } }
+    @keyframes drift3 { from { transform: translate(0, 0) scale(0.98); } to { transform: translate(-45px, -50px) scale(1.10); } }
+
+    /* ========= Liquid Glass Surface Primitive ========= */
+    .glass {
+      position: relative;
+      background: var(--glass-bg);
+      backdrop-filter: blur(34px) saturate(210%);
+      -webkit-backdrop-filter: blur(34px) saturate(210%);
+      border: 1px solid var(--glass-border);
+      border-radius: 28px;
+      box-shadow: var(--glass-shadow), var(--glass-spec);
+    }
+    .glass-card { padding: 20px 22px; }
+
+    /* ========= App Shell ========= */
+    .app-shell { position: relative; z-index: 1; display: flex; min-height: 100vh; }
     .app-shell.locked { display: none; }
 
-    /* Glass primitives */
-    .glass {
-      background: var(--glass);
-      backdrop-filter: blur(26px) saturate(185%);
-      -webkit-backdrop-filter: blur(26px) saturate(185%);
-      border: 1px solid rgba(255, 255, 255, 0.76);
-      border-radius: var(--radius-xl);
-      box-shadow: var(--shadow-card);
-    }
-    .card-pad { padding: 20px 22px; }
-
-    /* Sidebar (iPadOS style) */
+    /* Floating iPadOS Glass Sidebar */
     .sidebar {
-      width: 256px; flex-shrink: 0;
-      padding: 20px 14px 16px;
-      margin: 14px 0 14px 14px;
-      height: calc(100vh - 28px);
-      position: sticky; top: 14px;
+      width: 262px; flex-shrink: 0;
+      margin: 16px 0 16px 16px;
+      padding: 18px 14px 14px;
+      height: calc(100vh - 32px);
+      position: sticky; top: 16px;
       display: flex; flex-direction: column; gap: 4px;
+      border-radius: 32px;
     }
-    .brand { display: flex; align-items: center; gap: 11px; padding: 6px 10px 20px; }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 6px 8px 18px; }
     .brand-icon {
-      width: 40px; height: 40px; border-radius: 12px;
-      background: linear-gradient(155deg, #34d399 0%, #059669 52%, #065f46 100%);
+      width: 42px; height: 42px; border-radius: 13px; flex-shrink: 0;
+      background: linear-gradient(155deg, #34d399 0%, #059669 52%, #064e3b 100%);
       color: #fff; display: grid; place-items: center;
-      font-weight: 800; font-size: 1.15rem; letter-spacing: -0.04em;
-      box-shadow: 0 8px 20px rgba(5, 150, 105, 0.32), inset 0 1px 0 rgba(255,255,255,0.45);
+      font-weight: 800; font-size: 1.22rem; letter-spacing: -0.04em;
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.36), inset 0 1.5px 0 rgba(255,255,255,0.52), inset 0 -2px 6px rgba(0,0,0,0.18);
     }
-    .brand-text h1 { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
-    .brand-text span { font-size: 0.72rem; color: var(--ink-secondary); font-weight: 500; }
+    .brand-text h1 { font-size: 1.04rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+    .brand-text span { font-size: 0.72rem; color: var(--ink-2); font-weight: 500; }
 
     .nav-label {
-      font-size: 0.68rem; font-weight: 600; color: var(--ink-tertiary);
-      text-transform: uppercase; letter-spacing: 0.06em; padding: 10px 12px 4px;
+      font-size: 0.68rem; font-weight: 700; color: var(--ink-3);
+      text-transform: uppercase; letter-spacing: 0.08em;
+      padding: 8px 12px 4px;
     }
     .nav-btn {
-      width: 100%; display: flex; align-items: center; gap: 10px;
-      padding: 10px 12px; border-radius: 13px; border: 1px solid transparent;
-      background: transparent; color: var(--ink-secondary);
-      font-family: inherit; font-weight: 600; font-size: 0.88rem;
+      width: 100%; display: flex; align-items: center; gap: 11px;
+      padding: 10px 13px; border-radius: 16px; border: 1px solid transparent;
+      background: transparent; color: var(--ink-2);
+      font-family: inherit; font-weight: 600; font-size: 0.89rem; letter-spacing: -0.01em;
       cursor: pointer; text-align: left;
-      transition: all 0.2s var(--spring);
+      transition: all 0.22s var(--spring);
     }
-    .nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.85; }
-    .nav-btn:hover { background: rgba(255, 255, 255, 0.62); color: var(--ink); }
+    .nav-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .nav-btn:hover { background: var(--glass-bg-hover); color: var(--ink); }
     .nav-btn.active {
-      background: linear-gradient(145deg, #10b981, #047857);
+      background: linear-gradient(155deg, rgba(16,185,129,0.92), rgba(4,120,87,0.94));
       color: #fff;
-      box-shadow: 0 6px 18px rgba(5, 150, 105, 0.28), inset 0 1px 0 rgba(255,255,255,0.28);
+      border-color: rgba(255,255,255,0.34);
+      box-shadow: 0 8px 22px rgba(5, 150, 105, 0.34), inset 0 1px 0 rgba(255,255,255,0.42);
     }
-    .nav-btn.active svg { opacity: 1; }
 
-    .sidebar-bottom {
-      margin-top: auto; display: flex; flex-direction: column; gap: 10px;
+    .sidebar-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+    .side-pill {
+      padding: 12px; border-radius: 20px;
+      background: var(--glass-input);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-spec);
     }
-    .side-box {
-      padding: 12px; border-radius: 16px;
-      background: rgba(255, 255, 255, 0.56);
-      border: 1px solid rgba(255, 255, 255, 0.8);
-      font-size: 0.74rem; color: var(--ink-secondary);
-    }
+    .side-pill-title { font-size: 0.7rem; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
     .admin-chip {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 10px 11px; border-radius: 16px;
-      background: rgba(255, 255, 255, 0.68);
-      border: 1px solid rgba(255, 255, 255, 0.85);
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 11px; border-radius: 20px;
+      background: var(--glass-input);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-spec);
     }
     .admin-avatar {
-      width: 32px; height: 32px; border-radius: 999px; flex-shrink: 0;
-      background: var(--accent-soft); color: var(--accent-deep);
-      display: grid; place-items: center; font-weight: 700; font-size: 0.82rem;
+      width: 34px; height: 34px; border-radius: 999px; flex-shrink: 0;
+      background: linear-gradient(145deg, #34d399, #059669);
+      color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 0.86rem;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.30);
     }
     .admin-meta { min-width: 0; flex: 1; }
-    .admin-meta strong { display: block; font-size: 0.82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .admin-meta span { display: block; font-size: 0.7rem; color: var(--ink-tertiary); }
-    .icon-btn {
-      width: 30px; height: 30px; border-radius: 999px; border: none;
-      background: rgba(15, 28, 22, 0.05); color: var(--ink-secondary);
-      display: grid; place-items: center; cursor: pointer;
-      transition: background 0.16s ease, color 0.16s ease, transform 0.16s var(--spring);
-    }
-    .icon-btn:hover { background: var(--danger-soft); color: var(--danger); }
-    .icon-btn:active { transform: scale(0.9); }
+    .admin-meta strong { display: block; font-size: 0.83rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .admin-meta span { display: block; font-size: 0.7rem; color: var(--ink-3); }
 
-    /* Main content */
+    .glass-icon-btn {
+      width: 34px; height: 34px; border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-input);
+      backdrop-filter: blur(20px);
+      color: var(--ink);
+      display: grid; place-items: center; cursor: pointer;
+      box-shadow: var(--glass-spec);
+      transition: transform 0.18s var(--spring), background 0.18s ease, color 0.18s ease;
+    }
+    .glass-icon-btn:hover { background: var(--glass-bg-hover); }
+    .glass-icon-btn:active { transform: scale(0.90); }
+    .glass-icon-btn.danger:hover { background: var(--danger-tint); color: var(--danger); }
+
+    /* Main area */
     .main {
-      flex: 1; padding: 22px 26px 104px;
+      flex: 1; padding: 20px 26px 110px;
       max-width: 1320px; width: 100%; margin: 0 auto; min-width: 0;
     }
     .topbar {
       display: flex; justify-content: space-between; align-items: flex-end;
-      gap: 14px; flex-wrap: wrap; margin-bottom: 20px;
+      gap: 14px; flex-wrap: wrap; margin-bottom: 20px; padding: 2px 4px;
     }
-    .topbar h2 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; }
-    .topbar p { font-size: 0.88rem; color: var(--ink-secondary); margin-top: 4px; }
+    .topbar h2 { font-size: 2rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; }
+    .topbar p { font-size: 0.88rem; color: var(--ink-2); margin-top: 5px; font-weight: 500; }
     .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
-    .view { display: none; animation: iosEnter 0.28s var(--spring); }
+    .view { display: none; animation: iosSheet 0.30s var(--spring); }
     .view.active { display: block; }
-    @keyframes iosEnter {
-      from { opacity: 0; transform: translateY(10px) scale(0.992); }
+    @keyframes iosSheet {
+      from { opacity: 0; transform: translateY(14px) scale(0.985); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
-    /* Buttons */
+    /* ========= iOS Liquid Glass Buttons ========= */
     .btn {
-      font-family: inherit; font-weight: 600; font-size: 0.86rem; letter-spacing: -0.01em;
-      padding: 10px 16px; border-radius: 999px; border: none; cursor: pointer;
+      font-family: inherit; font-weight: 600; font-size: 0.86rem; letter-spacing: -0.012em;
+      padding: 10px 17px; border-radius: 999px; border: 1px solid transparent; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      transition: transform 0.16s var(--spring), opacity 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
-      white-space: nowrap;
+      transition: transform 0.16s var(--spring), background 0.18s ease, box-shadow 0.2s ease, opacity 0.16s ease;
+      white-space: nowrap; text-decoration: none;
     }
-    .btn:active { transform: scale(0.96); }
+    .btn:active { transform: scale(0.95); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary {
-      background: linear-gradient(155deg, #10b981, #047857);
-      color: #fff;
-      box-shadow: 0 6px 18px rgba(5, 150, 105, 0.25), inset 0 1px 0 rgba(255,255,255,0.28);
+      background: linear-gradient(155deg, rgba(16,185,129,0.92), rgba(4,120,87,0.96));
+      color: #fff; border-color: rgba(255,255,255,0.34);
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.34), inset 0 1px 0 rgba(255,255,255,0.45);
     }
-    .btn-primary:hover { box-shadow: 0 9px 22px rgba(5, 150, 105, 0.34), inset 0 1px 0 rgba(255,255,255,0.3); }
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.82);
+    .btn-primary:hover { box-shadow: 0 14px 30px rgba(5, 150, 105, 0.42), inset 0 1px 0 rgba(255,255,255,0.55); }
+    .btn-glass {
+      background: var(--glass-strong);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
       color: var(--ink);
-      border: 1px solid var(--hairline);
-      box-shadow: 0 1px 3px rgba(15, 28, 22, 0.04);
+      border-color: var(--glass-border);
+      box-shadow: 0 4px 14px rgba(6,40,30,0.08), var(--glass-spec);
     }
-    .btn-secondary:hover { background: #fff; }
-    .btn-danger { background: var(--danger-soft); color: var(--danger); }
-    .btn-sm { padding: 6px 12px; font-size: 0.77rem; }
+    .btn-glass:hover { background: var(--glass-bg-hover); }
+    .btn-danger {
+      background: var(--danger-tint); color: var(--danger);
+      border-color: rgba(225, 29, 72, 0.18);
+    }
+    .btn-sm { padding: 6.5px 12.5px; font-size: 0.77rem; }
     .btn-link {
       background: none; border: none; color: var(--accent-deep);
-      font-family: inherit; font-weight: 600; font-size: 0.83rem;
-      cursor: pointer; padding: 4px 6px; border-radius: 8px;
+      font-family: inherit; font-weight: 600; font-size: 0.84rem;
+      cursor: pointer; padding: 5px 8px; border-radius: 10px;
       transition: background 0.15s ease;
     }
-    .btn-link:hover { background: var(--accent-soft); }
+    .btn-link:hover { background: var(--accent-tint); }
 
-    /* Inputs */
+    /* ========= Inputs & iOS Grouped Inset Form ========= */
     input[type="text"], input[type="number"], input[type="password"], input[type="email"], select {
       width: 100%;
       padding: 11px 14px;
-      border-radius: 13px;
-      border: 1px solid rgba(15, 28, 22, 0.10);
-      background: rgba(255, 255, 255, 0.88);
-      font-family: inherit; font-size: 0.9rem; color: var(--ink);
+      border-radius: 14px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-input);
+      color: var(--ink);
+      font-family: inherit; font-size: 0.91rem; font-weight: 500;
       outline: none;
-      transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     }
     input:focus, select:focus {
-      background: #fff;
-      border-color: var(--accent-bright);
-      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.14);
+      background: var(--glass-input-focus);
+      border-color: var(--accent-glow);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.20);
     }
-    input::placeholder { color: var(--ink-tertiary); }
+    input::placeholder { color: var(--ink-3); font-weight: 400; }
 
-    /* iOS Segmented Control */
+    /* Authentic Apple ID-style stacked grouped input */
+    .ios-group {
+      border-radius: 18px;
+      overflow: hidden;
+      background: var(--glass-input);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-spec);
+      margin-bottom: 14px;
+    }
+    .ios-group-row {
+      position: relative;
+      display: flex; align-items: center;
+      border-bottom: 1px solid var(--glass-hairline);
+    }
+    .ios-group-row:last-child { border-bottom: none; }
+    .ios-group-row svg.lead-icon {
+      position: absolute; left: 14px; width: 17px; height: 17px; color: var(--ink-3); pointer-events: none;
+    }
+    .ios-group-row input {
+      border: none; border-radius: 0; background: transparent; box-shadow: none;
+      padding: 14px 16px 14px 42px; font-size: 0.94rem;
+    }
+    .ios-group-row input:focus {
+      background: var(--glass-input-focus);
+      box-shadow: none;
+      border: none;
+    }
+    .pw-toggle {
+      position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+      width: 30px; height: 30px; border-radius: 999px; border: none;
+      background: transparent; color: var(--ink-3); cursor: pointer;
+      display: grid; place-items: center;
+    }
+    .pw-toggle:hover { color: var(--ink); background: rgba(128,128,128,0.12); }
+
+    /* ========= iOS Segmented Control ========= */
     .segmented {
-      display: inline-flex; padding: 3px; border-radius: 999px;
-      background: rgba(15, 28, 22, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.55);
+      display: inline-flex; padding: 3.5px; border-radius: 999px;
+      background: var(--seg-track);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(20px);
       gap: 2px;
     }
     .segmented button {
-      border: none; background: transparent; color: var(--ink-secondary);
+      border: none; background: transparent; color: var(--ink-2);
       font-family: inherit; font-weight: 600; font-size: 0.81rem;
-      padding: 7px 14px; border-radius: 999px; cursor: pointer;
-      transition: all 0.22s var(--spring);
-      white-space: nowrap;
+      padding: 7px 15px; border-radius: 999px; cursor: pointer;
+      transition: all 0.24s var(--spring); white-space: nowrap;
     }
     .segmented button.active {
-      background: #fff; color: var(--ink);
-      box-shadow: 0 2px 8px rgba(15, 28, 22, 0.10), 0 0 0 0.5px rgba(15, 28, 22, 0.04);
+      background: var(--seg-thumb); color: var(--ink);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255,255,255,0.65);
     }
     .segmented.full { display: flex; width: 100%; }
     .segmented.full button { flex: 1; padding: 9px 10px; }
 
-    /* KPIs */
+    /* ========= KPI Glass Tiles ========= */
     .kpis {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
       gap: 14px; margin-bottom: 18px;
     }
-    .kpi { padding: 18px 20px; border-radius: 22px; }
-    .kpi .label { font-size: 0.72rem; color: var(--ink-secondary); font-weight: 600; letter-spacing: 0.02em; }
+    .kpi { padding: 18px 20px; border-radius: 26px; }
+    .kpi .label { font-size: 0.72rem; font-weight: 600; color: var(--ink-2); letter-spacing: 0.02em; }
     .kpi .val {
-      font-size: 1.9rem; font-weight: 700; letter-spacing: -0.04em;
+      font-size: 2.05rem; font-weight: 700; letter-spacing: -0.045em;
       font-variant-numeric: tabular-nums; margin-top: 6px; line-height: 1;
     }
 
     .charts-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; margin-bottom: 18px; }
     .scanner-grid { display: grid; grid-template-columns: 1.18fr 1fr; gap: 18px; }
 
-    /* Camera & Dropzone */
+    /* ========= Camera & Dropzone ========= */
     .camera-box {
-      position: relative; width: 100%; border-radius: 22px; overflow: hidden;
-      background: #0c1712; aspect-ratio: 4/3; display: grid; place-items: center;
+      position: relative; width: 100%; border-radius: 24px; overflow: hidden;
+      background: #06110d; aspect-ratio: 4/3; display: grid; place-items: center;
+      border: 1px solid var(--glass-border);
       box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);
     }
     #cameraVideo { width: 100%; height: 100%; object-fit: cover; transition: transform 0.28s var(--spring); }
     .cam-overlay {
-      position: absolute; inset: 18px; border-radius: 16px;
-      border: 1.5px solid rgba(255,255,255,0.55); pointer-events: none;
-      box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.14);
+      position: absolute; inset: 20px; border-radius: 18px;
+      border: 1.5px solid rgba(255,255,255,0.62); pointer-events: none;
+      box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.16);
     }
     .dropzone {
-      position: relative; border: 1.5px dashed rgba(5, 150, 105, 0.42);
-      border-radius: 22px; padding: 44px 22px; text-align: center;
-      background: rgba(255, 255, 255, 0.52); cursor: pointer; overflow: hidden;
+      position: relative; border: 1.5px dashed rgba(5, 150, 105, 0.45);
+      border-radius: 24px; padding: 44px 22px; text-align: center;
+      background: var(--glass-input); cursor: pointer; overflow: hidden;
       transition: all 0.22s var(--spring);
     }
-    .dropzone:hover { background: rgba(255, 255, 255, 0.78); border-color: var(--accent); transform: translateY(-1px); }
+    .dropzone:hover { background: var(--glass-bg-hover); border-color: var(--accent-glow); transform: translateY(-2px); }
     .drop-icon {
-      width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 16px;
-      background: var(--accent-soft); color: var(--accent-deep);
+      width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 18px;
+      background: var(--accent-tint); color: var(--accent-deep);
       display: grid; place-items: center;
+      border: 1px solid rgba(255,255,255,0.5);
+      box-shadow: var(--glass-spec);
     }
     .laser {
       position: absolute; left: 0; right: 0; height: 3px;
       background: linear-gradient(90deg, transparent, #34d399, transparent);
-      box-shadow: 0 0 22px #10b981; display: none;
-      animation: scan 1.4s ease-in-out infinite;
+      box-shadow: 0 0 24px #10b981; display: none;
+      animation: scan 1.35s ease-in-out infinite;
     }
     .scanning .laser { display: block; }
     @keyframes scan {
       0% { transform: translateY(-20px); opacity: 0.2; }
       50% { opacity: 1; }
-      100% { transform: translateY(230px); opacity: 0.2; }
+      100% { transform: translateY(240px); opacity: 0.2; }
     }
     .scan-spinner {
-      display: inline-block; width: 14px; height: 14px; border-radius: 999px;
-      border: 2px solid rgba(5, 150, 105, 0.22); border-top-color: var(--accent);
-      animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px;
+      display: inline-block; width: 15px; height: 15px; border-radius: 999px;
+      border: 2px solid var(--accent-tint); border-top-color: var(--accent-glow);
+      animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 7px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .progress-pill {
-      display: none; margin-top: 12px; padding: 11px 14px; border-radius: 14px;
-      background: var(--accent-soft); color: var(--accent-deep);
+      display: none; margin-top: 12px; padding: 11px 15px; border-radius: 16px;
+      background: var(--accent-tint); color: var(--accent-deep);
       font-size: 0.83rem; font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.35);
     }
 
-    /* Tables */
+    /* ========= Tables ========= */
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.83rem; white-space: nowrap; }
-    th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--hairline); }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--glass-hairline); }
     tr:last-child td { border-bottom: none; }
     tbody tr { transition: background 0.14s ease; }
-    tbody tr:hover { background: rgba(255, 255, 255, 0.5); }
+    tbody tr:hover { background: var(--glass-bg-hover); }
     th {
-      font-size: 0.69rem; color: var(--ink-tertiary); font-weight: 600;
-      text-transform: uppercase; letter-spacing: 0.05em;
+      font-size: 0.69rem; color: var(--ink-3); font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em;
     }
     .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
     .badge {
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 3.5px 9px; border-radius: 999px; font-size: 0.71rem; font-weight: 600;
-      letter-spacing: -0.01em;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.71rem; font-weight: 700;
+      letter-spacing: -0.01em; border: 1px solid rgba(255,255,255,0.28);
     }
-    .ok { background: var(--accent-soft); color: var(--accent-deep); }
-    .mismatch { background: var(--danger-soft); color: var(--danger); }
-    .warn { background: var(--warn-soft); color: var(--warn); }
-    .neutral { background: rgba(15, 28, 22, 0.06); color: var(--ink-secondary); }
+    .ok { background: var(--accent-tint); color: var(--accent-deep); }
+    .mismatch { background: var(--danger-tint); color: var(--danger); }
+    .warn { background: var(--warn-tint); color: var(--warn); }
+    .neutral { background: var(--seg-track); color: var(--ink-2); }
 
-    /* Export cards */
+    /* ========= Export Cards ========= */
     .export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
     .export-card { padding: 22px; display: flex; flex-direction: column; gap: 12px; }
-    .export-card h3 { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.02em; }
-    .export-card p { font-size: 0.83rem; color: var(--ink-secondary); line-height: 1.48; flex: 1; }
+    .export-card h3 { font-size: 1.04rem; font-weight: 700; letter-spacing: -0.02em; }
+    .export-card p { font-size: 0.83rem; color: var(--ink-2); line-height: 1.48; flex: 1; }
 
-    /* Forms & Modals */
+    /* ========= Forms & Settings ========= */
     .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-    .field label { font-size: 0.74rem; font-weight: 600; color: var(--ink-secondary); padding-left: 2px; }
-    .pw-wrap { position: relative; }
-    .pw-wrap input { padding-right: 44px; }
-    .pw-toggle {
-      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-      width: 30px; height: 30px; border-radius: 999px; border: none;
-      background: transparent; color: var(--ink-tertiary); cursor: pointer;
-      display: grid; place-items: center;
+    .field label { font-size: 0.73rem; font-weight: 600; color: var(--ink-2); padding-left: 3px; }
+    .settings-grid { display: grid; grid-template-columns: 1.25fr 0.9fr; gap: 18px; align-items: start; }
+    .admin-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 13px; border-radius: 16px;
+      background: var(--glass-input); border: 1px solid var(--glass-border);
+      margin-bottom: 8px; font-size: 0.85rem;
     }
-    .pw-toggle:hover { color: var(--ink); background: rgba(15, 28, 22, 0.05); }
 
+    /* ========= Apple ID-Style Liquid Glass Auth Portal ========= */
+    .auth-screen {
+      position: fixed; inset: 0; z-index: 150;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; overflow-y: auto;
+    }
+    .auth-screen.hidden { display: none; }
+    .auth-theme-btn { position: fixed; top: 18px; right: 18px; z-index: 160; }
+    .auth-card {
+      width: 100%; max-width: 406px;
+      padding: 32px 26px 26px;
+      border-radius: 36px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(42px) saturate(220%);
+      -webkit-backdrop-filter: blur(42px) saturate(220%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow-deep), var(--glass-spec);
+      animation: iosSheet 0.36s var(--spring);
+    }
+    .auth-header { text-align: center; margin-bottom: 20px; }
+    .auth-halo {
+      width: 78px; height: 78px; margin: 0 auto 14px; border-radius: 26px;
+      display: grid; place-items: center;
+      background: rgba(255,255,255,0.22);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-spec), 0 12px 30px rgba(5, 150, 105, 0.22);
+    }
+    .auth-halo .brand-icon { width: 56px; height: 56px; border-radius: 17px; font-size: 1.55rem; }
+    .auth-header h1 { font-size: 1.52rem; font-weight: 700; letter-spacing: -0.035em; }
+    .auth-header p { font-size: 0.85rem; color: var(--ink-2); margin-top: 4px; font-weight: 500; }
+
+    .auth-banner {
+      padding: 10px 13px; border-radius: 15px; margin-bottom: 14px;
+      font-size: 0.81rem; font-weight: 500; line-height: 1.4; display: none;
+      border: 1px solid rgba(255,255,255,0.3);
+    }
+    .auth-banner.show { display: block; }
+    .auth-banner.info { background: var(--accent-tint); color: var(--accent-deep); }
+    .auth-banner.error { background: var(--danger-tint); color: var(--danger); }
+
+    .auth-panel { display: none; animation: iosSheet 0.22s var(--spring); }
+    .auth-panel.active { display: block; }
+    .auth-links {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-hairline);
+    }
+
+    .recovery-box {
+      padding: 16px; border-radius: 20px;
+      background: var(--glass-input);
+      border: 1px dashed rgba(5, 150, 105, 0.55);
+      text-align: center; margin: 14px 0;
+      box-shadow: var(--glass-spec);
+    }
+    .recovery-code {
+      font-family: var(--font-mono); font-size: 1.24rem; font-weight: 700;
+      letter-spacing: 0.08em; color: var(--accent-deep); margin: 4px 0;
+      user-select: all;
+    }
+
+    /* ========= iOS Glass Modals / Sheets ========= */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(12, 22, 18, 0.36);
-      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      display: none; place-items: center; padding: 16px; z-index: 100;
+      position: fixed; inset: 0; background: rgba(4, 14, 10, 0.34);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      display: none; place-items: center; padding: 16px; z-index: 200;
     }
     .modal-backdrop.open { display: grid; animation: fadeIn 0.2s ease; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     .modal {
       width: 100%; max-width: 960px; max-height: 92vh; overflow-y: auto;
-      background: rgba(246, 250, 248, 0.94);
-      backdrop-filter: blur(30px) saturate(180%);
-      border: 1px solid rgba(255, 255, 255, 0.85);
-      border-radius: 28px; padding: 24px;
-      box-shadow: var(--shadow-float);
-      animation: iosEnter 0.26s var(--spring);
+      background: var(--modal-bg);
+      backdrop-filter: blur(42px) saturate(210%);
+      -webkit-backdrop-filter: blur(42px) saturate(210%);
+      border: 1px solid var(--glass-border);
+      border-radius: 34px; padding: 24px;
+      box-shadow: var(--glass-shadow-deep), var(--glass-spec);
+      animation: iosSheet 0.28s var(--spring);
     }
-    .modal-sm { max-width: 460px; }
+    .modal-sm { max-width: 440px; }
     .modal-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 20px; }
     .modal-img-wrap {
-      background: rgba(15, 28, 22, 0.05); border-radius: 18px; overflow: hidden;
+      background: var(--glass-input); border-radius: 22px; overflow: hidden;
       display: grid; place-items: center; min-height: 280px; max-height: 540px;
-      border: 1px solid var(--hairline);
+      border: 1px solid var(--glass-border);
     }
     .modal-img-wrap img { width: 100%; height: 100%; object-fit: contain; }
     .q-row { display: grid; grid-template-columns: 1fr 95px 38px; gap: 8px; margin-bottom: 8px; }
     .calc-preview {
-      padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.85);
-      border: 1px solid var(--hairline);
+      padding: 12px 15px; border-radius: 16px;
+      background: var(--glass-input); border: 1px solid var(--glass-border);
       display: flex; justify-content: space-between; align-items: center;
       margin: 12px 0; font-size: 0.88rem; font-weight: 600;
     }
 
-    /* Settings grid */
-    .settings-grid { display: grid; grid-template-columns: 1.25fr 0.9fr; gap: 18px; align-items: start; }
-    .admin-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.65);
-      border: 1px solid rgba(255,255,255,0.85); margin-bottom: 8px; font-size: 0.84rem;
-    }
-
-    /* Auth Portal (Apple iOS style) */
-    .auth-screen {
-      position: fixed; inset: 0; z-index: 150;
-      display: flex; align-items: center; justify-content: center;
-      padding: 20px; overflow-y: auto;
-      background:
-        radial-gradient(60% 55% at 15% 15%, rgba(167, 243, 208, 0.68) 0%, transparent 60%),
-        radial-gradient(50% 50% at 85% 20%, rgba(186, 230, 253, 0.55) 0%, transparent 58%),
-        radial-gradient(55% 55% at 82% 85%, rgba(110, 231, 183, 0.48) 0%, transparent 62%),
-        var(--bg-base);
-    }
-    .auth-screen.hidden { display: none; }
-    .auth-card {
-      width: 100%; max-width: 420px; padding: 30px 28px 26px;
-      background: rgba(255, 255, 255, 0.78);
-      backdrop-filter: blur(32px) saturate(190%);
-      -webkit-backdrop-filter: blur(32px) saturate(190%);
-      border: 1px solid rgba(255, 255, 255, 0.88);
-      border-radius: 30px;
-      box-shadow: var(--shadow-float);
-      animation: iosEnter 0.34s var(--spring);
-    }
-    .auth-header { text-align: center; margin-bottom: 20px; }
-    .auth-header .brand-icon { width: 54px; height: 54px; border-radius: 16px; font-size: 1.5rem; margin: 0 auto 12px; }
-    .auth-header h1 { font-size: 1.48rem; font-weight: 700; letter-spacing: -0.03em; }
-    .auth-header p { font-size: 0.85rem; color: var(--ink-secondary); margin-top: 4px; }
-    .auth-banner {
-      padding: 10px 12px; border-radius: 13px; margin-bottom: 14px;
-      font-size: 0.81rem; font-weight: 500; line-height: 1.4; display: none;
-    }
-    .auth-banner.show { display: block; }
-    .auth-banner.info { background: var(--accent-soft); color: var(--accent-deep); }
-    .auth-banner.error { background: var(--danger-soft); color: var(--danger); }
-    .auth-links {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hairline);
-    }
-    .auth-panel { display: none; animation: iosEnter 0.22s var(--spring); }
-    .auth-panel.active { display: block; }
-    .recovery-box {
-      padding: 14px 16px; border-radius: 16px;
-      background: rgba(255, 255, 255, 0.92);
-      border: 1px dashed rgba(5, 150, 105, 0.45);
-      text-align: center; margin: 14px 0;
-    }
-    .recovery-code {
-      font-family: var(--font-mono); font-size: 1.25rem; font-weight: 700;
-      letter-spacing: 0.08em; color: var(--accent-deep); margin: 4px 0;
-      user-select: all;
-    }
-
-    /* Mobile floating iOS tab bar */
+    /* ========= iOS 26 Floating Glass Tab Bar (Mobile) ========= */
     .bottom-nav {
       display: none; position: fixed;
-      left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
+      left: 14px; right: 14px; bottom: max(14px, env(safe-area-inset-bottom));
       padding: 6px; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.84);
-      backdrop-filter: blur(28px) saturate(190%);
-      -webkit-backdrop-filter: blur(28px) saturate(190%);
-      border: 1px solid rgba(255, 255, 255, 0.9);
-      box-shadow: var(--shadow-float);
+      background: var(--glass-strong);
+      backdrop-filter: blur(36px) saturate(220%);
+      -webkit-backdrop-filter: blur(36px) saturate(220%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow-deep), var(--glass-spec);
       justify-content: space-around; align-items: center; z-index: 60;
     }
     .bottom-nav button {
       flex: 1; background: none; border: none; font-family: inherit;
-      font-size: 0.67rem; font-weight: 600; color: var(--ink-secondary);
+      font-size: 0.66rem; font-weight: 600; color: var(--ink-2);
       padding: 7px 4px; border-radius: 999px; cursor: pointer;
       display: flex; flex-direction: column; align-items: center; gap: 3px;
-      transition: all 0.2s var(--spring);
+      transition: all 0.22s var(--spring);
     }
-    .bottom-nav button svg { width: 18px; height: 18px; }
-    .bottom-nav button.active { background: var(--accent-soft); color: var(--accent-deep); }
+    .bottom-nav button svg { width: 19px; height: 19px; }
+    .bottom-nav button.active {
+      background: var(--seg-thumb); color: var(--accent-deep);
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255,255,255,0.65);
+    }
 
-    /* Dynamic Island-style toast pill */
+    /* ========= Dynamic Island Toast Pill ========= */
     #toast {
       position: fixed; top: 18px; left: 50%;
-      transform: translateX(-50%) translateY(-18px) scale(0.95);
-      background: rgba(15, 28, 22, 0.90);
-      backdrop-filter: blur(20px);
+      transform: translateX(-50%) translateY(-22px) scale(0.92);
+      background: rgba(10, 18, 15, 0.86);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       color: #fff; padding: 10px 18px; border-radius: 999px;
       font-size: 0.83rem; font-weight: 600; letter-spacing: -0.01em;
       display: flex; align-items: center; gap: 10px;
-      box-shadow: 0 14px 34px rgba(15, 28, 22, 0.26);
-      opacity: 0; transition: all 0.28s var(--spring);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255,255,255,0.18);
+      opacity: 0; transition: all 0.3s var(--spring);
       pointer-events: none; z-index: 300; max-width: calc(100vw - 24px);
     }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); pointer-events: auto; }
 
-    .mobile-logout { display: none; }
+    .mobile-only { display: none; }
 
     @media (max-width: 920px) {
       .sidebar { display: none; }
       .bottom-nav { display: flex; }
-      .mobile-logout { display: inline-flex; }
-      .main { padding: 18px 14px 96px; }
-      .topbar h2 { font-size: 1.45rem; }
+      .mobile-only { display: inline-flex; }
+      .main { padding: 18px 14px 104px; }
+      .topbar h2 { font-size: 1.65rem; }
       .charts-grid, .scanner-grid, .modal-grid, .settings-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
 
-  <!-- Sleek Apple iOS-style Admin Auth Screen -->
+  <!-- Luminous flowing wallpaper behind all glass layers -->
+  <div class="wallpaper" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="orb orb-4"></div>
+    <div class="orb orb-5"></div>
+  </div>
+
+  <!-- Theme Switcher on Auth Screen -->
+  <button class="glass-icon-btn auth-theme-btn" id="authThemeBtn" onclick="toggleTheme()" title="Switch Light / Dark Glass" aria-label="Switch theme">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+  </button>
+
+  <!-- Apple ID-Style Liquid Glass Auth Portal -->
   <div id="authScreen" class="auth-screen">
     <div class="auth-card">
       <div class="auth-header">
-        <div class="brand-icon">M</div>
+        <div class="auth-halo">
+          <div class="brand-icon">M</div>
+        </div>
         <h1 id="authTitle">MarkFlow Studio</h1>
-        <p id="authSubtitle">Sign in to your evaluation workspace</p>
+        <p id="authSubtitle">Sign in with your Admin ID</p>
       </div>
 
       <div id="authBanner" class="auth-banner info"></div>
@@ -504,20 +647,20 @@
 
       <!-- Sign In Panel -->
       <form id="panel-login" class="auth-panel active" onsubmit="handleLogin(event)">
-        <div class="field">
-          <label>Username or Email</label>
-          <input type="text" id="loginIdentifier" autocomplete="username" placeholder="Enter username or email" required />
-        </div>
-        <div class="field">
-          <label>Password</label>
-          <div class="pw-wrap">
-            <input type="password" id="loginPassword" autocomplete="current-password" placeholder="Enter password" required />
+        <div class="ios-group">
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <input type="text" id="loginIdentifier" autocomplete="username" placeholder="Username or Email" required />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <input type="password" id="loginPassword" autocomplete="current-password" placeholder="Password" style="padding-right:44px;" required />
             <button type="button" class="pw-toggle" onclick="togglePw('loginPassword')" aria-label="Toggle password">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
         </div>
-        <button type="submit" class="btn btn-primary" id="loginBtn" style="width:100%;padding:12px;margin-top:4px;">Sign In</button>
+        <button type="submit" class="btn btn-primary" id="loginBtn" style="width:100%;padding:13px;font-size:0.94rem;">Sign In</button>
         <div class="auth-links">
           <button type="button" class="btn-link" onclick="switchAuthTab('forgot-username')">Forgot username?</button>
           <button type="button" class="btn-link" onclick="switchAuthTab('forgot-password')">Forgot password?</button>
@@ -526,78 +669,80 @@
 
       <!-- New Admin Registration Panel -->
       <form id="panel-register" class="auth-panel" onsubmit="handleRegister(event)">
-        <div class="field">
-          <label>Full Name</label>
-          <input type="text" id="regName" placeholder="Dr. / Prof. Name" />
-        </div>
-        <div class="field">
-          <label>Username</label>
-          <input type="text" id="regUsername" autocomplete="username" placeholder="e.g. admin_cse" required />
-        </div>
-        <div class="field">
-          <label>Email (optional, for username lookup)</label>
-          <input type="email" id="regEmail" autocomplete="email" placeholder="faculty@college.edu" />
-        </div>
-        <div class="field">
-          <label>Password (min. 6 characters)</label>
-          <div class="pw-wrap">
-            <input type="password" id="regPassword" autocomplete="new-password" placeholder="Create strong password" minlength="6" required />
+        <div class="ios-group">
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <input type="text" id="regName" placeholder="Full Name" />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+            <input type="text" id="regUsername" autocomplete="username" placeholder="Username (e.g. admin_cse)" required />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>
+            <input type="email" id="regEmail" autocomplete="email" placeholder="Email (optional)" />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <input type="password" id="regPassword" autocomplete="new-password" placeholder="Password (min. 6 chars)" minlength="6" style="padding-right:44px;" required />
             <button type="button" class="pw-toggle" onclick="togglePw('regPassword')" aria-label="Toggle password">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
+          <div class="ios-group-row" id="setupCodeField" style="display:none;">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+            <input type="text" id="regSetupCode" placeholder="Existing Admin Recovery Key" />
+          </div>
         </div>
-        <div class="field" id="setupCodeField" style="display:none;">
-          <label>Existing Admin Recovery Key / Setup Code</label>
-          <input type="text" id="regSetupCode" placeholder="MF-XXXX-XXXX-XXXX" />
-        </div>
-        <button type="submit" class="btn btn-primary" id="regBtn" style="width:100%;padding:12px;margin-top:4px;">Create Admin Account</button>
+        <button type="submit" class="btn btn-primary" id="regBtn" style="width:100%;padding:13px;font-size:0.94rem;">Create Admin Account</button>
       </form>
 
       <!-- Forgot Password Panel -->
       <form id="panel-forgot-password" class="auth-panel" onsubmit="handleForgotPassword(event)">
-        <div class="field">
-          <label>Username or Email</label>
-          <input type="text" id="fpUsername" placeholder="Enter your username or email" required />
-        </div>
-        <div class="field">
-          <label>Admin Recovery Key</label>
-          <input type="text" id="fpKey" placeholder="MF-XXXX-XXXX-XXXX" required />
-        </div>
-        <div class="field">
-          <label>New Password (min. 6 characters)</label>
-          <div class="pw-wrap">
-            <input type="password" id="fpNewPassword" placeholder="Enter new password" minlength="6" required />
+        <div class="ios-group">
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <input type="text" id="fpUsername" placeholder="Username or Email" required />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+            <input type="text" id="fpKey" placeholder="Recovery Key (MF-XXXX-XXXX-XXXX)" required />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <input type="password" id="fpNewPassword" placeholder="New Password (min. 6 chars)" minlength="6" style="padding-right:44px;" required />
             <button type="button" class="pw-toggle" onclick="togglePw('fpNewPassword')" aria-label="Toggle password">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;margin-top:4px;">Reset Password</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:13px;font-size:0.94rem;">Reset Password</button>
         <div class="auth-links">
-          <button type="button" class="btn-link" onclick="switchAuthTab('login')">&larr; Back to Sign In</button>
+          <button type="button" class="btn-link" onclick="switchAuthTab('login')">&larr; Sign In</button>
           <button type="button" class="btn-link" onclick="switchAuthTab('forgot-username')">Forgot username?</button>
         </div>
       </form>
 
       <!-- Forgot Username Panel -->
       <form id="panel-forgot-username" class="auth-panel" onsubmit="handleForgotUsername(event)">
-        <div class="field">
-          <label>Admin Recovery Key</label>
-          <input type="text" id="fuKey" placeholder="MF-XXXX-XXXX-XXXX" required />
+        <div class="ios-group">
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+            <input type="text" id="fuKey" placeholder="Recovery Key (MF-XXXX-XXXX-XXXX)" required />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>
+            <input type="email" id="fuEmail" placeholder="Email (optional filter)" />
+          </div>
         </div>
-        <div class="field">
-          <label>Email (optional filter)</label>
-          <input type="email" id="fuEmail" placeholder="faculty@college.edu" />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;margin-top:4px;">Find Username</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:13px;font-size:0.94rem;">Find Username</button>
         <div id="fuResult" class="recovery-box" style="display:none;">
-          <div style="font-size:0.75rem;color:var(--ink-secondary);font-weight:600;">YOUR USERNAME</div>
+          <div style="font-size:0.72rem;color:var(--ink-2);font-weight:700;letter-spacing:0.06em;">RECOVERED USERNAME</div>
           <div class="recovery-code" id="fuFoundUsername"></div>
-          <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="useRecoveredUsername()">Use for Sign In</button>
+          <button type="button" class="btn btn-glass btn-sm" style="margin-top:8px;" onclick="useRecoveredUsername()">Use for Sign In</button>
         </div>
         <div class="auth-links">
-          <button type="button" class="btn-link" onclick="switchAuthTab('login')">&larr; Back to Sign In</button>
+          <button type="button" class="btn-link" onclick="switchAuthTab('login')">&larr; Sign In</button>
           <button type="button" class="btn-link" onclick="switchAuthTab('forgot-password')">Forgot password?</button>
         </div>
       </form>
@@ -609,8 +754,9 @@
     <aside class="sidebar glass">
       <div class="brand">
         <div class="brand-icon">M</div>
-        <div class="brand-text"><h1>MarkFlow Pro</h1><span>Evaluation Suite</span></div>
+        <div class="brand-text"><h1>MarkFlow</h1><span>Liquid Glass</span></div>
       </div>
+
       <div class="nav-label">Workspace</div>
       <button class="nav-btn active" data-view="dashboard" onclick="switchView('dashboard')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></svg>
@@ -622,11 +768,11 @@
       </button>
       <button class="nav-btn" data-view="records" onclick="switchView('records')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        Records &amp; Editor
+        Records
       </button>
       <button class="nav-btn" data-view="export" onclick="switchView('export')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Export Center
+        Export
       </button>
       <button class="nav-btn" data-view="settings" onclick="switchView('settings')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -634,9 +780,9 @@
       </button>
 
       <div class="sidebar-bottom">
-        <div class="side-box">
-          <div style="font-weight:600;color:var(--ink);margin-bottom:6px;">Session Filter</div>
-          <select id="globalSessionFilter" onchange="renderAll()" style="padding:8px 10px;font-size:0.82rem;border-radius:10px;">
+        <div class="side-pill">
+          <div class="side-pill-title">Active Session</div>
+          <select id="globalSessionFilter" onchange="renderAll()" style="padding:8px 10px;font-size:0.82rem;border-radius:11px;">
             <option value="__ALL__">All Sessions</option>
           </select>
         </div>
@@ -646,8 +792,8 @@
             <strong id="adminDisplayName">Admin</strong>
             <span id="adminDisplayHandle">@admin</span>
           </div>
-          <button class="icon-btn" title="Sign Out" onclick="handleLogout()">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <button class="glass-icon-btn danger" style="width:30px;height:30px;" title="Sign Out" onclick="handleLogout()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           </button>
         </div>
       </div>
@@ -660,8 +806,11 @@
           <p id="pageSub">Analytics, pass rate, score distribution, and recent scans.</p>
         </div>
         <div class="topbar-actions">
-          <button class="btn btn-secondary btn-sm mobile-logout" onclick="handleLogout()">Sign Out</button>
-          <button class="btn btn-secondary" onclick="switchView('scanner')">+ New Scan</button>
+          <button class="glass-icon-btn" id="appThemeBtn" onclick="toggleTheme()" title="Switch Light / Dark Glass" aria-label="Switch theme">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button class="btn btn-glass btn-sm mobile-only" onclick="handleLogout()">Sign Out</button>
+          <button class="btn btn-glass" onclick="switchView('scanner')">+ New Scan</button>
           <button class="btn btn-primary" onclick="downloadExport('/export/pdf')">Export PDF</button>
         </div>
       </div>
@@ -677,14 +826,14 @@
         </div>
 
         <div class="charts-grid">
-          <div class="glass card-pad"><h3 style="font-size:0.96rem;font-weight:700;margin-bottom:10px;letter-spacing:-0.02em;">Score Distribution</h3><canvas id="distChart" height="165"></canvas></div>
-          <div class="glass card-pad"><h3 style="font-size:0.96rem;font-weight:700;margin-bottom:10px;letter-spacing:-0.02em;">Pass vs Fail</h3><canvas id="passChart" height="165"></canvas></div>
+          <div class="glass glass-card"><h3 style="font-size:0.96rem;font-weight:700;margin-bottom:10px;letter-spacing:-0.02em;">Score Distribution</h3><canvas id="distChart" height="165"></canvas></div>
+          <div class="glass glass-card"><h3 style="font-size:0.96rem;font-weight:700;margin-bottom:10px;letter-spacing:-0.02em;">Pass vs Fail</h3><canvas id="passChart" height="165"></canvas></div>
         </div>
 
-        <div class="glass card-pad">
+        <div class="glass glass-card">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
             <h3 style="font-size:1rem;font-weight:700;letter-spacing:-0.02em;">Recent Scans</h3>
-            <button class="btn btn-secondary btn-sm" onclick="switchView('records')">View All &rarr;</button>
+            <button class="btn btn-glass btn-sm" onclick="switchView('records')">View All &rarr;</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -702,13 +851,13 @@
       <!-- Live Camera & Upload -->
       <section id="view-scanner" class="view">
         <div class="scanner-grid">
-          <div class="glass card-pad">
+          <div class="glass glass-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
               <div class="segmented">
                 <button type="button" class="active" id="tabCam" onclick="setScannerMode('camera')">Live Camera</button>
                 <button type="button" id="tabUpload" onclick="setScannerMode('upload')">Upload Photos / PDF</button>
               </div>
-              <input type="text" id="scanSessionInput" value="General" placeholder="Session (e.g. FN / AN)" style="width:170px;padding:8px 12px;font-size:0.83rem;border-radius:999px;" />
+              <input type="text" id="scanSessionInput" value="General" placeholder="Session (FN / AN)" style="width:165px;padding:8px 13px;font-size:0.83rem;border-radius:999px;" />
             </div>
 
             <div id="cameraPanel">
@@ -719,37 +868,37 @@
               </div>
               <canvas id="captureCanvas" hidden></canvas>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
-                <button class="btn btn-secondary" onclick="startCamera()">Start Camera</button>
+                <button class="btn btn-glass" onclick="startCamera()">Start Camera</button>
                 <button class="btn btn-primary" onclick="captureAndScan()">Capture &amp; Scan</button>
-                <button class="btn btn-secondary" onclick="flipCamera()">Flip</button>
-                <button class="btn btn-secondary" onclick="rotatePreview()">Rotate 90&deg;</button>
+                <button class="btn btn-glass" onclick="flipCamera()">Flip</button>
+                <button class="btn btn-glass" onclick="rotatePreview()">Rotate 90&deg;</button>
                 <button class="btn btn-danger" onclick="stopCamera()">Stop</button>
               </div>
-              <p style="font-size:0.75rem;color:var(--ink-tertiary);margin-top:10px;">Photos are automatically compressed in your browser before uploading for faster scans on mobile data.</p>
+              <p style="font-size:0.75rem;color:var(--ink-3);margin-top:10px;">Photos are compressed on your device before upload for faster scanning.</p>
             </div>
 
             <div id="uploadPanel" style="display:none;">
               <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
                 <div class="laser"></div>
                 <div class="drop-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 </div>
-                <h3 style="font-size:1.02rem;font-weight:700;margin-bottom:5px;letter-spacing:-0.02em;">Drop Photos or PDF Here</h3>
-                <p style="font-size:0.83rem;color:var(--ink-secondary);">JPG, PNG, WEBP or multi-page PDFs (auto-compressed &amp; scanned 2 pages at a time)</p>
+                <h3 style="font-size:1.05rem;font-weight:700;margin-bottom:5px;letter-spacing:-0.02em;">Drop Photos or PDF Here</h3>
+                <p style="font-size:0.83rem;color:var(--ink-2);">JPG, PNG, WEBP or multi-page PDFs (2 pages scanned in parallel)</p>
                 <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple hidden />
               </div>
               <div id="pdfProgress" class="progress-pill"></div>
               <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
                 <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">Select Files / PDF</button>
-                <button class="btn btn-secondary" onclick="setScannerMode('camera')">Use Live Camera</button>
+                <button class="btn btn-glass" onclick="setScannerMode('camera')">Use Live Camera</button>
               </div>
             </div>
           </div>
 
-          <div class="glass card-pad">
+          <div class="glass glass-card">
             <h3 style="font-size:1rem;font-weight:700;letter-spacing:-0.02em;margin-bottom:12px;">Latest Result</h3>
-            <div id="lastScanBox" style="font-size:0.86rem;color:var(--ink-secondary);line-height:1.5;">
-              Capture a sheet or upload a PDF to see extracted marks, automatic total verification, duplicate warnings, and exact scan timing here.
+            <div id="lastScanBox" style="font-size:0.86rem;color:var(--ink-2);line-height:1.5;">
+              Capture a sheet or upload a PDF to see extracted marks, total verification, duplicate warnings, and live scan timing here.
             </div>
           </div>
         </div>
@@ -757,7 +906,7 @@
 
       <!-- Records & Editor -->
       <section id="view-records" class="view">
-        <div class="glass card-pad">
+        <div class="glass glass-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
             <input type="text" id="searchInput" placeholder="Search register no, subject, date, session..." oninput="renderAll()" style="max-width:320px;border-radius:999px;padding:9px 16px;" />
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -799,20 +948,20 @@
           <div class="glass export-card">
             <h3>CSV Spreadsheet (.csv)</h3>
             <p>Clean UTF-8 comma-separated export ready for Google Sheets, LMS portals, or university uploads.</p>
-            <button class="btn btn-secondary" onclick="downloadExport('/export/csv')">Download CSV</button>
+            <button class="btn btn-glass" onclick="downloadExport('/export/csv')">Download CSV</button>
           </div>
           <div class="glass export-card">
             <h3>JSON Backup (.json)</h3>
             <p>Full structured JSON backup for offline archival or developer workflows.</p>
-            <button class="btn btn-secondary" onclick="downloadExport('/export/json')">Download JSON</button>
+            <button class="btn btn-glass" onclick="downloadExport('/export/json')">Download JSON</button>
           </div>
         </div>
       </section>
 
-      <!-- Settings & Admin Security -->
+      <!-- Rules & Admin Security -->
       <section id="view-settings" class="view">
         <div class="settings-grid">
-          <div class="glass card-pad">
+          <div class="glass glass-card">
             <h3 style="font-size:1.06rem;font-weight:700;letter-spacing:-0.02em;margin-bottom:14px;">Exam Rules &amp; PDF Header</h3>
             <div class="field"><label>College / Institution Name</label><input type="text" id="setCollege" /></div>
             <div class="field"><label>Department</label><input type="text" id="setDept" /></div>
@@ -830,13 +979,13 @@
             <button class="btn btn-primary" onclick="saveSettings()">Save Rules &amp; Recalculate</button>
           </div>
 
-          <div class="glass card-pad">
+          <div class="glass glass-card">
             <h3 style="font-size:1.06rem;font-weight:700;letter-spacing:-0.02em;margin-bottom:6px;">Admin &amp; Security</h3>
-            <p style="font-size:0.81rem;color:var(--ink-secondary);margin-bottom:14px;">Manage administrator accounts and keep a recovery key saved safely for password or username resets.</p>
+            <p style="font-size:0.81rem;color:var(--ink-2);margin-bottom:14px;">Manage administrator accounts and keep a recovery key saved safely for password or username resets.</p>
             <div id="adminListWrap" style="margin-bottom:14px;"></div>
             <div style="display:flex;flex-direction:column;gap:8px;">
               <button class="btn btn-primary" onclick="openNewAdminModal()">+ Add New Admin</button>
-              <button class="btn btn-secondary" onclick="rotateMyRecoveryKey()">Generate New Recovery Key</button>
+              <button class="btn btn-glass" onclick="rotateMyRecoveryKey()">Generate New Recovery Key</button>
               <button class="btn btn-danger" onclick="handleLogout()">Sign Out</button>
             </div>
           </div>
@@ -844,7 +993,7 @@
       </section>
     </main>
 
-    <!-- Floating iOS Tab Bar (mobile) -->
+    <!-- iOS 26 Floating Glass Capsule Tab Bar -->
     <nav class="bottom-nav">
       <button class="active" data-view="dashboard" onclick="switchView('dashboard')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></svg>
@@ -869,19 +1018,19 @@
     </nav>
   </div>
 
-  <!-- Record Edit Modal -->
+  <!-- Record Edit Sheet -->
   <div class="modal-backdrop" id="editModal">
     <div class="modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="font-size:1.15rem;font-weight:700;letter-spacing:-0.02em;">Verify &amp; Edit Record</h3>
-        <button class="btn btn-secondary btn-sm" onclick="closeModal('editModal')">&times; Close</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="font-size:1.2rem;font-weight:700;letter-spacing:-0.025em;">Verify &amp; Edit Record</h3>
+        <button class="btn btn-glass btn-sm" onclick="closeModal('editModal')">&times; Close</button>
       </div>
       <div class="modal-grid">
         <div>
           <div class="modal-img-wrap">
             <img id="modalSheetImg" src="" alt="Scanned sheet preview" />
           </div>
-          <p style="font-size:0.75rem;color:var(--ink-tertiary);margin-top:8px;">Compare extracted marks directly against the original sheet.</p>
+          <p style="font-size:0.75rem;color:var(--ink-3);margin-top:8px;">Compare extracted marks directly against the original sheet.</p>
           <div id="modalAnomalies" style="margin-top:8px;"></div>
         </div>
         <div>
@@ -897,8 +1046,8 @@
           </div>
           <div class="field"><label>Written Total</label><input type="number" step="0.5" id="editWritten" oninput="updateEditPreview()" /></div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 8px;">
-            <span style="font-size:0.73rem;font-weight:600;color:var(--ink-secondary);letter-spacing:0.04em;">QUESTION-WISE MARKS</span>
-            <button class="btn btn-secondary btn-sm" type="button" onclick="addQuestionRow('', 0)">+ Add Q</button>
+            <span style="font-size:0.72rem;font-weight:700;color:var(--ink-2);letter-spacing:0.05em;">QUESTION-WISE MARKS</span>
+            <button class="btn btn-glass btn-sm" type="button" onclick="addQuestionRow('', 0)">+ Add Q</button>
           </div>
           <div id="questionRows"></div>
           <div class="calc-preview">
@@ -906,7 +1055,7 @@
             <span class="badge ok" id="editStatusBadge">OK</span>
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button class="btn btn-secondary" onclick="closeModal('editModal')">Cancel</button>
+            <button class="btn btn-glass" onclick="closeModal('editModal')">Cancel</button>
             <button class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
           </div>
         </div>
@@ -914,45 +1063,78 @@
     </div>
   </div>
 
-  <!-- One-time Recovery Key Modal -->
+  <!-- One-time Recovery Key Sheet -->
   <div class="modal-backdrop" id="recoveryModal">
     <div class="modal modal-sm" style="text-align:center;">
-      <div class="brand-icon" style="width:48px;height:48px;border-radius:14px;margin:0 auto 12px;font-size:1.3rem;">✓</div>
-      <h3 style="font-size:1.22rem;font-weight:700;letter-spacing:-0.025em;" id="recModalTitle">Save Your Recovery Key</h3>
-      <p style="font-size:0.84rem;color:var(--ink-secondary);margin-top:6px;line-height:1.45;" id="recModalSub">
+      <div class="brand-icon" style="width:52px;height:52px;border-radius:16px;margin:0 auto 12px;font-size:1.35rem;">✓</div>
+      <h3 style="font-size:1.25rem;font-weight:700;letter-spacing:-0.025em;" id="recModalTitle">Save Your Recovery Key</h3>
+      <p style="font-size:0.84rem;color:var(--ink-2);margin-top:6px;line-height:1.45;" id="recModalSub">
         Use this key if you ever forget your password or username. It is only shown once.
       </p>
       <div class="recovery-box">
         <div class="recovery-code" id="recModalKey">MF-0000-0000-0000</div>
-        <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="copyRecoveryKey()">Copy Key</button>
+        <button type="button" class="btn btn-glass btn-sm" style="margin-top:8px;" onclick="copyRecoveryKey()">Copy Key</button>
       </div>
-      <button type="button" class="btn btn-primary" style="width:100%;padding:12px;" onclick="finishRecoveryModal()">I've Saved It, Continue</button>
+      <button type="button" class="btn btn-primary" style="width:100%;padding:13px;" onclick="finishRecoveryModal()">I've Saved It, Continue</button>
     </div>
   </div>
 
-  <!-- Add New Admin Modal (inside Settings) -->
+  <!-- Add New Admin Sheet -->
   <div class="modal-backdrop" id="newAdminModal">
     <div class="modal modal-sm">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-        <h3 style="font-size:1.12rem;font-weight:700;">Add New Admin</h3>
-        <button class="btn btn-secondary btn-sm" onclick="closeModal('newAdminModal')">&times;</button>
+        <h3 style="font-size:1.15rem;font-weight:700;">Add New Admin</h3>
+        <button class="btn btn-glass btn-sm" onclick="closeModal('newAdminModal')">&times;</button>
       </div>
       <form onsubmit="handleAddAdminInsideApp(event)">
-        <div class="field"><label>Full Name</label><input type="text" id="naName" placeholder="Faculty name" /></div>
-        <div class="field"><label>Username</label><input type="text" id="naUsername" placeholder="e.g. faculty2" required /></div>
-        <div class="field"><label>Email (optional)</label><input type="email" id="naEmail" placeholder="faculty2@college.edu" /></div>
-        <div class="field"><label>Password (min. 6 characters)</label><input type="password" id="naPassword" minlength="6" required /></div>
-        <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">Create Admin</button>
+        <div class="ios-group">
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <input type="text" id="naName" placeholder="Full Name" />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <input type="text" id="naUsername" placeholder="Username" required />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>
+            <input type="email" id="naEmail" placeholder="Email (optional)" />
+          </div>
+          <div class="ios-group-row">
+            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <input type="password" id="naPassword" placeholder="Password (min. 6 chars)" minlength="6" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:13px;">Create Admin</button>
       </form>
     </div>
   </div>
 
+  <!-- Dynamic Island Toast -->
   <div id="toast"></div>
 
   <script>
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
+
+    // Light / Dark Liquid Glass Theme
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      localStorage.setItem('mf_theme', t);
+      const sun = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>`;
+      const moon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+      ['authThemeBtn', 'appThemeBtn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = t === 'dark' ? sun : moon;
+      });
+      if (records.length || distChart) updateCharts(records.filter(Boolean));
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    }
+    applyTheme(localStorage.getItem('mf_theme') || 'light');
 
     let records = [];
     let settings = {};
@@ -969,9 +1151,9 @@
     const meta = {
       dashboard: ['Dashboard', 'Analytics, pass rate, score distribution, and recent scans.'],
       scanner: ['Scan & Upload', 'Fast browser-compressed capture and 2-at-a-time PDF batch scanning.'],
-      records: ['Records & Editor', 'Search, filter, side-by-side editing, and individual PDF mark slips.'],
-      export: ['Export Center', 'Download PDF, Excel, CSV, or JSON filtered by your active session.'],
-      settings: ['Rules & Admin', 'Exam rules, PDF header, admin accounts, and recovery key management.']
+      records: ['Records', 'Search, filter, side-by-side editing, and individual PDF mark slips.'],
+      export: ['Export Center', 'Download PDF, Excel, CSV, or JSON filtered by active session.'],
+      settings: ['Rules & Admin', 'Exam rules, PDF header, admin accounts, and recovery keys.']
     };
 
     function esc(v) {
@@ -983,7 +1165,7 @@
     function toast(msg, showUndo = false) {
       const el = document.getElementById('toast');
       el.innerHTML = showUndo
-        ? `<span>${esc(msg)}</span><button class="btn btn-sm" style="background:var(--accent-bright);color:#fff;padding:4px 10px;" onclick="undoDelete()">Undo</button>`
+        ? `<span>${esc(msg)}</span><button class="btn btn-sm" style="background:var(--accent-glow);color:#fff;padding:4px 11px;" onclick="undoDelete()">Undo</button>`
         : `<span>${esc(msg)}</span>`;
       el.classList.add('show');
       clearTimeout(window._t);
@@ -1013,21 +1195,21 @@
       setAuthBanner('');
 
       const titles = {
-        login: ['MarkFlow Studio', 'Sign in to your evaluation workspace'],
+        login: ['MarkFlow Studio', 'Sign in with your Admin ID'],
         register: [authState.has_admin ? 'New Admin' : 'Create First Admin', authState.has_admin ? 'Authorize with an existing Recovery Key' : 'Set up your admin account to get started'],
         'forgot-password': ['Reset Password', 'Verify with your Admin Recovery Key'],
         'forgot-username': ['Recover Username', 'Look up your username with your Recovery Key'],
       };
       document.getElementById('authTitle').textContent = titles[tab][0];
       document.getElementById('authSubtitle').textContent = titles[tab][1];
-      document.getElementById('setupCodeField').style.display = (tab === 'register' && authState.has_admin) ? 'block' : 'none';
+      document.getElementById('setupCodeField').style.display = (tab === 'register' && authState.has_admin) ? 'flex' : 'none';
       document.getElementById('regSetupCode').required = (tab === 'register' && authState.has_admin);
     }
 
     function showRecoveryModal(key, title, sub, onContinue) {
       document.getElementById('recModalKey').textContent = key;
       document.getElementById('recModalTitle').textContent = title || 'Save Your Recovery Key';
-      document.getElementById('recModalSub').textContent = sub || 'Keep this key somewhere safe. You need it if you ever forget your password or username.';
+      document.getElementById('recModalSub').textContent = sub || 'Keep this key safe. You need it if you ever forget your password or username.';
       pendingAfterRecovery = onContinue || null;
       document.getElementById('recoveryModal').classList.add('open');
     }
@@ -1087,11 +1269,8 @@
         const res = await fetch('/auth/status', { credentials: 'same-origin' });
         const data = await res.json();
         authState = data;
-        if (data.authenticated && data.user) {
-          enterApp(data.user);
-        } else {
-          showAuthScreen(data);
-        }
+        if (data.authenticated && data.user) enterApp(data.user);
+        else showAuthScreen(data);
       } catch (e) {
         showAuthScreen({ has_admin: true, setup_code_required: true });
       }
@@ -1209,8 +1388,7 @@
     }
 
     function useRecoveredUsername() {
-      const u = document.getElementById('fuFoundUsername').textContent;
-      document.getElementById('loginIdentifier').value = u;
+      document.getElementById('loginIdentifier').value = document.getElementById('fuFoundUsername').textContent;
       switchAuthTab('login');
       document.getElementById('loginPassword').focus();
     }
@@ -1223,10 +1401,7 @@
     }
 
     function openNewAdminModal() {
-      document.getElementById('naName').value = '';
-      document.getElementById('naUsername').value = '';
-      document.getElementById('naEmail').value = '';
-      document.getElementById('naPassword').value = '';
+      ['naName', 'naUsername', 'naEmail', 'naPassword'].forEach(id => document.getElementById(id).value = '');
       document.getElementById('newAdminModal').classList.add('open');
     }
 
@@ -1234,8 +1409,7 @@
       e.preventDefault();
       try {
         const res = await apiFetch('/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             full_name: document.getElementById('naName').value.trim(),
             username: document.getElementById('naUsername').value.trim(),
@@ -1247,14 +1421,8 @@
         if (!res.ok) throw new Error(data.detail || 'Could not add admin');
         closeModal('newAdminModal');
         loadAdmins();
-        showRecoveryModal(
-          data.recovery_key,
-          `Recovery Key for @${data.user.username}`,
-          'Share this one-time Recovery Key securely with the new admin.'
-        );
-      } catch (err) {
-        toast(err.message);
-      }
+        showRecoveryModal(data.recovery_key, `Recovery Key for @${data.user.username}`, 'Share this one-time Recovery Key securely with the new admin.');
+      } catch (err) { toast(err.message); }
     }
 
     async function rotateMyRecoveryKey() {
@@ -1262,30 +1430,19 @@
         const res = await apiFetch('/auth/rotate-recovery-key', { method: 'POST' });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Failed');
-        showRecoveryModal(
-          data.recovery_key,
-          'New Recovery Key Ready',
-          'Your previous Recovery Key no longer works. Save this new one safely.'
-        );
-      } catch (err) {
-        toast(err.message);
-      }
+        showRecoveryModal(data.recovery_key, 'New Recovery Key Ready', 'Your previous Recovery Key no longer works. Save this new one safely.');
+      } catch (err) { toast(err.message); }
     }
 
     async function loadAdmins() {
       try {
         const res = await apiFetch('/auth/admins');
         const data = await res.json();
-        const list = data.admins || [];
-        document.getElementById('adminListWrap').innerHTML = list.map(a => `
+        document.getElementById('adminListWrap').innerHTML = (data.admins || []).map(a => `
           <div class="admin-row">
-            <div>
-              <strong>${esc(a.full_name || a.username)}</strong>
-              <span style="color:var(--ink-tertiary);font-size:0.76rem;margin-left:6px;">@${esc(a.username)}</span>
-            </div>
+            <div><strong>${esc(a.full_name || a.username)}</strong><span style="color:var(--ink-3);font-size:0.76rem;margin-left:6px;">@${esc(a.username)}</span></div>
             <span class="badge ok">Admin</span>
-          </div>
-        `).join('');
+          </div>`).join('');
       } catch (_) {}
     }
 
@@ -1314,32 +1471,18 @@
         video.srcObject = stream;
         video.style.transform = `rotate(${rotationDeg}deg)`;
         toast('Camera ready');
-      } catch (e) {
-        toast('Camera unavailable — use Upload Photos / PDF');
-      }
+      } catch (e) { toast('Camera unavailable — use Upload Photos / PDF'); }
     }
-
-    function stopCamera() {
-      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-    }
-
-    function flipCamera() {
-      facingMode = facingMode === 'environment' ? 'user' : 'environment';
-      startCamera();
-    }
-
-    function rotatePreview() {
-      rotationDeg = (rotationDeg + 90) % 360;
-      document.getElementById('cameraVideo').style.transform = `rotate(${rotationDeg}deg)`;
-    }
+    function stopCamera() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+    function flipCamera() { facingMode = facingMode === 'environment' ? 'user' : 'environment'; startCamera(); }
+    function rotatePreview() { rotationDeg = (rotationDeg + 90) % 360; document.getElementById('cameraVideo').style.transform = `rotate(${rotationDeg}deg)`; }
 
     function captureAndScan() {
       const video = document.getElementById('cameraVideo');
       if (!video.srcObject) { toast('Tap Start Camera first'); return; }
       const canvas = document.getElementById('captureCanvas');
       const maxDim = 1550;
-      let w = video.videoWidth || 1280;
-      let h = video.videoHeight || 720;
+      const w = video.videoWidth || 1280, h = video.videoHeight || 720;
       const scale = Math.max(w, h) > maxDim ? maxDim / Math.max(w, h) : 1;
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
@@ -1351,12 +1494,10 @@
       ctx.restore();
       canvas.toBlob(blob => {
         if (!blob) return;
-        const file = new File([blob], `capture_${Date.now()}.jpg`, { type: 'image/jpeg' });
-        uploadFiles([file], true);
+        uploadFiles([new File([blob], `capture_${Date.now()}.jpg`, { type: 'image/jpeg' })], true);
       }, 'image/jpeg', 0.86);
     }
 
-    // Browser-side compression avoids slow uploads & saves Render free-tier CPU
     async function compressImageForUpload(file) {
       if (!file.type || !file.type.startsWith('image/')) return file;
       if (file.size <= 260 * 1024) return file;
@@ -1411,8 +1552,7 @@
       document.getElementById('setMaxTotal').value = settings.default_max_total ?? 100;
       document.getElementById('setPassMark').value = settings.pass_mark ?? 40;
       document.getElementById('setBestN').value = settings.best_of_n ?? 0;
-      const qPairs = Object.entries(settings.question_max || {}).map(([k, v]) => `${k}:${v}`);
-      document.getElementById('setQMax').value = qPairs.join(', ');
+      document.getElementById('setQMax').value = Object.entries(settings.question_max || {}).map(([k, v]) => `${k}:${v}`).join(', ');
     }
 
     async function saveSettings() {
@@ -1421,26 +1561,21 @@
         const [k, v] = part.split(':').map(s => (s || '').trim());
         if (k && !isNaN(parseFloat(v))) qMax[k] = parseFloat(v);
       });
-      const payload = {
-        college_name: document.getElementById('setCollege').value,
-        department: document.getElementById('setDept').value,
-        subject_code: document.getElementById('setSubject').value,
-        evaluator_name: document.getElementById('setEvaluator').value,
-        default_max_total: parseFloat(document.getElementById('setMaxTotal').value || 100),
-        pass_mark: parseFloat(document.getElementById('setPassMark').value || 40),
-        best_of_n: parseInt(document.getElementById('setBestN').value || 0, 10),
-        question_max: qMax
-      };
       const res = await apiFetch('/settings', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          college_name: document.getElementById('setCollege').value,
+          department: document.getElementById('setDept').value,
+          subject_code: document.getElementById('setSubject').value,
+          evaluator_name: document.getElementById('setEvaluator').value,
+          default_max_total: parseFloat(document.getElementById('setMaxTotal').value || 100),
+          pass_mark: parseFloat(document.getElementById('setPassMark').value || 40),
+          best_of_n: parseInt(document.getElementById('setBestN').value || 0, 10),
+          question_max: qMax
+        })
       });
       const data = await res.json();
-      if (res.ok) {
-        settings = data.settings;
-        records = data.records;
-        renderAll();
-        toast('Rules saved & recalculated');
-      }
+      if (res.ok) { settings = data.settings; records = data.records; renderAll(); toast('Rules saved & recalculated'); }
     }
 
     async function scanSingleBlob(fileObj, sess) {
@@ -1485,7 +1620,6 @@
               prog.textContent = start === end
                 ? `Scanning page ${start} of ${total} (${file.name})...`
                 : `Scanning pages ${start}–${end} of ${total} (${file.name})...`;
-
               const pageJobs = [];
               for (let pageNum = start; pageNum <= end; pageNum++) {
                 const page = await pdf.getPage(pageNum);
@@ -1494,7 +1628,6 @@
                 canvas.width = viewport.width;
                 canvas.height = viewport.height;
                 await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-
                 const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
                 const pageFile = new File([blob], `${file.name}_p${pageNum}.jpg`, { type: 'image/jpeg' });
                 pageJobs.push(
@@ -1503,35 +1636,29 @@
                     .catch(err => ({ ok: false, pageNum, err }))
                 );
               }
-
               const batchResults = await Promise.all(pageJobs);
-              batchResults
-                .filter(item => item.ok)
-                .sort((a, b) => a.data.index - b.data.index)
-                .forEach(item => {
-                  if (typeof item.data.index === 'number' && item.data.index >= 0) {
-                    records[item.data.index] = item.data.record;
-                    lastIdx = item.data.index;
-                  } else {
-                    records.push(item.data.record);
-                    lastIdx = records.length - 1;
-                  }
-                  last = item.data.record;
-                  dupFlag = !!item.data.duplicate;
-                  lastTiming = item.data.timing_ms || null;
-                  lastClientMs = item.data._client_ms || 0;
-                });
+              batchResults.filter(item => item.ok).sort((a, b) => a.data.index - b.data.index).forEach(item => {
+                if (typeof item.data.index === 'number' && item.data.index >= 0) {
+                  records[item.data.index] = item.data.record;
+                  lastIdx = item.data.index;
+                } else {
+                  records.push(item.data.record);
+                  lastIdx = records.length - 1;
+                }
+                last = item.data.record;
+                dupFlag = !!item.data.duplicate;
+                lastTiming = item.data.timing_ms || null;
+                lastClientMs = item.data._client_ms || 0;
+              });
               for (const item of batchResults) {
                 completed++;
-                if (!item.ok && item.err.message !== 'Unauthorized') {
-                  toast(`Page ${item.pageNum} error: ${item.err.message}`);
-                }
+                if (!item.ok && item.err.message !== 'Unauthorized') toast(`Page ${item.pageNum} error: ${item.err.message}`);
               }
               if (last) renderLastScan(last, lastIdx, dupFlag, lastTiming, lastClientMs);
               renderAll();
               prog.textContent = `Scanned ${completed} of ${total} pages (${file.name})`;
             }
-            prog.textContent = `Done! Scanned ${total} pages from ${file.name}.`;
+            prog.textContent = `Done! Scanned ${total} pages.`;
             toast(`Finished ${total} pages`);
             setTimeout(() => { prog.style.display = 'none'; }, 3500);
           } catch (err) {
@@ -1560,7 +1687,6 @@
           }
         }
       }
-
       document.getElementById('cameraWrap').classList.remove('scanning');
       document.getElementById('dropzone').classList.remove('scanning');
       if (last) renderLastScan(last, lastIdx, dupFlag, lastTiming, lastClientMs);
@@ -1571,30 +1697,27 @@
       const chips = Object.entries(r.marks || {}).map(([k, v]) => `<span class="badge ok" style="margin:2px;">${esc(k)}: ${esc(v)}</span>`).join('');
       const over = (r.over_marked || []).length ? `<div style="margin:6px 0;"><span class="badge warn">OVER-MARKED: ${esc(r.over_marked.join(', '))}</span></div>` : '';
       const dupHtml = dup ? `<div style="margin:6px 0;"><span class="badge mismatch">DUPLICATE REGISTER NO</span></div>` : '';
-      const anoms = (r.anomalies || []).length ? `<div style="margin:6px 0;font-size:0.77rem;color:var(--warn);background:var(--warn-soft);padding:8px 10px;border-radius:11px;">${r.anomalies.map(a => esc(a)).join('<br/>')}</div>` : '';
-      let speedHtml = '';
-      if (timing || clientMs) {
-        const totalSec = ((clientMs || timing?.total_ms || 0) / 1000).toFixed(1);
-        const passLabel = timing?.pass2_triggered ? '2-pass verified' : '1-pass fast';
-        speedHtml = `<span class="badge neutral">${totalSec}s &bull; ${passLabel}</span>`;
-      }
+      const anoms = (r.anomalies || []).length ? `<div style="margin:6px 0;font-size:0.77rem;color:var(--warn);background:var(--warn-soft);padding:8px 10px;border-radius:12px;">${r.anomalies.map(a => esc(a)).join('<br/>')}</div>` : '';
+      const speedHtml = (timing || clientMs)
+        ? `<span class="badge neutral">${((clientMs || timing?.total_ms || 0) / 1000).toFixed(1)}s &bull; ${timing?.pass2_triggered ? '2-pass' : '1-pass'}</span>`
+        : '';
       document.getElementById('lastScanBox').innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div class="mono" style="color:var(--ink);font-size:1.1rem;font-weight:700;">${esc(r.roll_no)}</div>
+          <div class="mono" style="color:var(--ink);font-size:1.12rem;font-weight:700;">${esc(r.roll_no)}</div>
           ${speedHtml}
         </div>
-        <div style="font-size:0.79rem;color:var(--ink-secondary);margin:4px 0 8px;">
+        <div style="font-size:0.79rem;color:var(--ink-2);margin:4px 0 8px;">
           ${esc(r.subject_code || '-')} &bull; ${esc(r.subject || '-')} &bull; ${esc(r.exam_date || '-')} &bull; ${esc(r.session || 'General')} &bull; Sem: ${esc(r.semester || '-')}
         </div>
         ${dupHtml}${over}${anoms}
-        <div style="margin:8px 0;font-size:0.88rem;color:var(--ink);">
+        <div style="margin:8px 0;font-size:0.89rem;color:var(--ink);">
           Written: <strong class="mono">${esc(r.written_total)}</strong> &nbsp;|&nbsp; Calc: <strong class="mono">${esc(r.calculated_total)}</strong>
           <span class="badge ${r.mismatch ? 'mismatch' : 'ok'}" style="margin-left:8px;">${r.mismatch ? 'MISMATCH' : 'OK'}</span>
         </div>
         <div style="margin:10px 0 12px;">${chips || 'No marks'}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" onclick="openEdit(${idx})">Edit Marks</button>
-          <a class="btn btn-secondary btn-sm" href="/export/student/${idx}/pdf" style="text-decoration:none;">PDF Mark Slip</a>
+          <a class="btn btn-glass btn-sm" href="/export/student/${idx}/pdf">PDF Mark Slip</a>
         </div>`;
     }
 
@@ -1609,17 +1732,10 @@
       renderAll();
       toast('Record deleted', true);
     }
-
     async function undoDelete() {
       const res = await apiFetch('/undo-delete', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        records.splice(data.index, 0, data.record);
-        renderAll();
-        toast('Record restored');
-      }
+      if (res.ok) { const d = await res.json(); records.splice(d.index, 0, d.record); renderAll(); toast('Record restored'); }
     }
-
     async function clearAll() {
       if (!confirm('Clear all scanned records?')) return;
       await apiFetch('/clear', { method: 'POST' });
@@ -1642,9 +1758,8 @@
       const img = document.getElementById('modalSheetImg');
       img.src = r.image_url || '';
       img.style.display = r.image_url ? 'block' : 'none';
-      const anomBox = document.getElementById('modalAnomalies');
-      anomBox.innerHTML = (r.anomalies || []).length
-        ? `<div style="font-size:0.76rem;color:var(--warn);background:var(--warn-soft);padding:8px 11px;border-radius:12px;">${r.anomalies.map(a => esc(a)).join('<br/>')}</div>`
+      document.getElementById('modalAnomalies').innerHTML = (r.anomalies || []).length
+        ? `<div style="font-size:0.76rem;color:var(--warn);background:var(--warn-tint);padding:9px 12px;border-radius:14px;">${r.anomalies.map(a => esc(a)).join('<br/>')}</div>`
         : '';
       const qWrap = document.getElementById('questionRows');
       qWrap.innerHTML = '';
@@ -1687,18 +1802,18 @@
         const v = parseFloat(row.querySelector('.q-val').value || 0);
         if (k) marks[k] = v;
       });
-      const payload = {
-        roll_no: document.getElementById('editRoll').value,
-        subject_code: document.getElementById('editSubCode').value,
-        subject: document.getElementById('editSubject').value,
-        exam_date: document.getElementById('editDate').value,
-        session: document.getElementById('editSession').value,
-        semester: document.getElementById('editSemester').value,
-        written_total: parseFloat(document.getElementById('editWritten').value || 0),
-        marks
-      };
       const res = await apiFetch(`/records/${editingIndex}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roll_no: document.getElementById('editRoll').value,
+          subject_code: document.getElementById('editSubCode').value,
+          subject: document.getElementById('editSubject').value,
+          exam_date: document.getElementById('editDate').value,
+          session: document.getElementById('editSession').value,
+          semester: document.getElementById('editSemester').value,
+          written_total: parseFloat(document.getElementById('editWritten').value || 0),
+          marks
+        })
       });
       const data = await res.json();
       if (!res.ok) { toast(data.detail || 'Update failed'); return; }
@@ -1709,6 +1824,9 @@
     }
 
     function updateCharts(items) {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const tickColor = isDark ? 'rgba(242,251,247,0.65)' : 'rgba(7,25,19,0.62)';
+      const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(7,25,19,0.07)';
       const passMark = Number(settings.pass_mark ?? 40);
       let passed = 0, failed = 0;
       const buckets = [0, 0, 0, 0, 0];
@@ -1724,13 +1842,13 @@
         type: 'bar',
         data: {
           labels: ['0-19', '20-39', '40-59', '60-79', '80+'],
-          datasets: [{ label: 'Students', data: buckets, backgroundColor: 'rgba(16, 185, 129, 0.85)', borderRadius: 10, borderSkipped: false }]
+          datasets: [{ label: 'Students', data: buckets, backgroundColor: isDark ? 'rgba(52, 211, 153, 0.85)' : 'rgba(16, 185, 129, 0.85)', borderRadius: 12, borderSkipped: false }]
         },
         options: {
           plugins: { legend: { display: false } },
           scales: {
-            x: { grid: { display: false } },
-            y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: 'rgba(15,28,22,0.06)' } }
+            x: { grid: { display: false }, ticks: { color: tickColor } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: tickColor }, grid: { color: gridColor } }
           }
         }
       });
@@ -1741,9 +1859,9 @@
         type: 'doughnut',
         data: {
           labels: ['Pass', 'Fail'],
-          datasets: [{ data: [passed, failed], backgroundColor: ['#059669', '#f43f5e'], borderWidth: 0 }]
+          datasets: [{ data: [passed, failed], backgroundColor: ['#10b981', '#fb7185'], borderWidth: 0 }]
         },
-        options: { cutout: '68%', plugins: { legend: { position: 'bottom' } } }
+        options: { cutout: '70%', plugins: { legend: { position: 'bottom', labels: { color: tickColor } } } }
       });
     }
 
@@ -1775,8 +1893,7 @@
 
       updateCharts(scoped);
 
-      const recentBody = document.getElementById('recentBody');
-      recentBody.innerHTML = scoped.slice(-5).reverse().map(r => {
+      document.getElementById('recentBody').innerHTML = scoped.slice(-5).reverse().map(r => {
         const idx = records.indexOf(r);
         return `<tr>
           <td class="mono"><strong>${esc(r.roll_no)}</strong></td>
@@ -1788,12 +1905,11 @@
           <td class="mono">${esc(r.written_total)}</td>
           <td class="mono">${esc(r.calculated_total)}</td>
           <td><span class="badge ${r.mismatch ? 'mismatch' : 'ok'}">${r.mismatch ? 'MISMATCH' : 'OK'}</span></td>
-          <td><button class="btn btn-secondary btn-sm" onclick="openEdit(${idx})">Edit</button></td>
+          <td><button class="btn btn-glass btn-sm" onclick="openEdit(${idx})">Edit</button></td>
         </tr>`;
-      }).join('') || `<tr><td colspan="10" style="text-align:center;color:var(--ink-tertiary);padding:24px;">No scans yet. Head to Scan &amp; Upload to begin.</td></tr>`;
+      }).join('') || `<tr><td colspan="10" style="text-align:center;color:var(--ink-3);padding:24px;">No scans yet. Head to Scan &amp; Upload to begin.</td></tr>`;
 
       const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-      const body = document.getElementById('recordsBody');
       let rowsHtml = '';
       scoped.forEach(r => {
         const idx = records.indexOf(r);
@@ -1817,13 +1933,13 @@
             ${r.edited ? '<span class="badge neutral">EDITED</span>' : ''}
           </td>
           <td style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="btn btn-secondary btn-sm" onclick="openEdit(${idx})">Edit</button>
-            <a class="btn btn-secondary btn-sm" href="/export/student/${idx}/pdf" style="text-decoration:none;">Slip</a>
+            <button class="btn btn-glass btn-sm" onclick="openEdit(${idx})">Edit</button>
+            <a class="btn btn-glass btn-sm" href="/export/student/${idx}/pdf">Slip</a>
             <button class="btn btn-danger btn-sm" onclick="deleteRow(${idx})">Del</button>
           </td>
         </tr>`;
       });
-      body.innerHTML = rowsHtml || `<tr><td colspan="10" style="text-align:center;color:var(--ink-tertiary);padding:24px;">No matching records.</td></tr>`;
+      document.getElementById('recordsBody').innerHTML = rowsHtml || `<tr><td colspan="10" style="text-align:center;color:var(--ink-3);padding:24px;">No matching records.</td></tr>`;
     }
 
     checkAuth();
