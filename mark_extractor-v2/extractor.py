@@ -511,19 +511,29 @@ def _score_result(data: Dict[str, Any], uncertain_fields: List[str], remaining_d
     return (len(hard_issues), len(issues), -len(data.get("marks") or {}))
 
 
-def _build_config(high_res: bool = False) -> types.GenerateContentConfig:
+def _normalize_mime(mime_type: str) -> str:
+    m = (mime_type or "image/jpeg").strip().lower()
+    if m == "image/jpg" or m == "image/pjpeg":
+        return "image/jpeg"
+    if not m.startswith("image/"):
+        return "image/jpeg"
+    return m
+
+
+# Remember at runtime if the connected Gemini model rejects media_resolution / thinking_config
+_SUPPORTS_MEDIA_RES: Optional[bool] = None
+
+
+def _build_config(high_res: bool = False, include_media_res: bool = True) -> types.GenerateContentConfig:
     kwargs: Dict[str, Any] = {
         "temperature": 0.0,
         "response_mime_type": "application/json",
     }
-    if hasattr(types, "MediaResolution"):
+    if include_media_res and _SUPPORTS_MEDIA_RES is not False and hasattr(types, "MediaResolution"):
         if high_res and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_HIGH"):
             kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_HIGH
         elif not high_res and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_MEDIUM"):
             kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_MEDIUM
-    # Disable internal thinking tokens on fast Pass 1 to cut Gemini latency significantly
-    if not high_res and hasattr(types, "ThinkingConfig"):
-        kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
     return types.GenerateContentConfig(**kwargs)
 
 
@@ -534,31 +544,43 @@ def _call_gemini(
     models: List[str],
     high_res: bool = False,
 ) -> str:
+    global _SUPPORTS_MEDIA_RES
     last_err: Optional[Exception] = None
-    config = _build_config(high_res=high_res)
+    safe_mime = _normalize_mime(mime_type)
+    config = _build_config(high_res=high_res, include_media_res=True)
 
     for model_name in models:
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 response = client.models.generate_content(
                     model=model_name,
                     contents=[
-                        types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                        types.Part.from_bytes(data=image_bytes, mime_type=safe_mime),
                         prompt,
                     ],
                     config=config,
                 )
                 if response and response.text:
+                    if "media_resolution" in config.model_dump(exclude_none=True):
+                        _SUPPORTS_MEDIA_RES = True
                     return response.text
             except Exception as e:
                 last_err = e
                 msg = str(e).lower()
                 dumped = config.model_dump(exclude_none=True)
-                if ("thinking" in msg or "thinking_config" in msg) and "thinking_config" in dumped:
+                is_invalid_arg = (
+                    "400" in msg
+                    or "invalid_argument" in msg
+                    or "invalid argument" in msg
+                    or "unknown name" in msg
+                )
+                # If any optional config param triggers 400 INVALID_ARGUMENT, strip it immediately and cache
+                if is_invalid_arg and "thinking_config" in dumped:
                     dumped.pop("thinking_config", None)
                     config = types.GenerateContentConfig(**dumped)
                     continue
-                if "media_resolution" in msg and "media_resolution" in dumped:
+                if is_invalid_arg and "media_resolution" in dumped:
+                    _SUPPORTS_MEDIA_RES = False
                     dumped.pop("media_resolution", None)
                     config = types.GenerateContentConfig(**dumped)
                     continue
