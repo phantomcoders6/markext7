@@ -112,7 +112,6 @@ def recompute(rec: dict) -> dict:
 
 class UpdateRecordIn(BaseModel):
     roll_no: str
-    student_name: str = ""
     subject_code: str = ""
     subject: str = ""
     exam_date: str = ""
@@ -213,10 +212,8 @@ async def scan_sheet(
                 f.write(image_bytes)
 
             data = extract_marks_from_image(image_bytes, mime_type=mime_type)
-            # Keep extracted session if present; otherwise use the form session
             if not data.get("session"):
                 data["session"] = session_override or "General"
-            # Fill default subject_code from settings if not detected on sheet
             if not data.get("subject_code") and SETTINGS.get("subject_code"):
                 data["subject_code"] = SETTINGS.get("subject_code", "")
 
@@ -264,7 +261,6 @@ def update_record(index: int, payload: UpdateRecordIn):
     rec = RECORDS[index]
     old_total = rec.get("calculated_total", 0)
     rec["roll_no"] = payload.roll_no.strip() or "UNKNOWN"
-    rec["student_name"] = payload.student_name.strip()
     rec["subject_code"] = payload.subject_code.strip()
     rec["subject"] = payload.subject.strip()
     rec["exam_date"] = payload.exam_date.strip()
@@ -332,7 +328,7 @@ def export_excel(session: str = "__ALL__"):
     ws.title = "Extracted Marks"
 
     headers = [
-        "S.No", "Register No", "Student Name", "Subject Code", "Subject Title",
+        "S.No", "Register No", "Subject Code", "Subject Title",
         "Date", "Session", "Semester", "Written Total", "Calculated Total",
         "Status", "Over-Marked", "Anomalies", "Marks Breakdown"
     ]
@@ -364,7 +360,6 @@ def export_excel(session: str = "__ALL__"):
         ws.append([
             idx,
             rec.get("roll_no", ""),
-            rec.get("student_name", ""),
             rec.get("subject_code", ""),
             rec.get("subject", ""),
             rec.get("exam_date", ""),
@@ -382,12 +377,12 @@ def export_excel(session: str = "__ALL__"):
         for col_idx in range(1, len(headers) + 1):
             c = ws.cell(row=row_num, column=col_idx)
             c.border = thin_border
-            if col_idx == 11:
+            if col_idx == 10:
                 c.fill = row_fill
                 c.font = Font(bold=True, color="991B1B" if rec.get("mismatch") else "065F46")
                 c.alignment = Alignment(horizontal="center")
 
-    col_widths = [7, 16, 20, 14, 24, 14, 14, 11, 13, 15, 12, 18, 26, 36]
+    col_widths = [7, 16, 14, 24, 14, 14, 11, 13, 15, 12, 18, 26, 36]
     for i, width in enumerate(col_widths, start=1):
         ws.column_dimensions[chr(64 + i)].width = width
 
@@ -407,7 +402,7 @@ def export_csv(session: str = "__ALL__"):
     sio = StringIO()
     writer = csv.writer(sio)
     writer.writerow([
-        "S.No", "Register No", "Student Name", "Subject Code", "Subject Title",
+        "S.No", "Register No", "Subject Code", "Subject Title",
         "Date", "Session", "Semester", "Written Total", "Calculated Total",
         "Status", "Over-Marked", "Anomalies", "Marks Breakdown"
     ])
@@ -416,7 +411,7 @@ def export_csv(session: str = "__ALL__"):
         over = "; ".join(rec.get("over_marked") or [])
         anoms = "; ".join(rec.get("anomalies") or [])
         writer.writerow([
-            idx, rec.get("roll_no", ""), rec.get("student_name", ""),
+            idx, rec.get("roll_no", ""),
             rec.get("subject_code", ""), rec.get("subject", ""),
             rec.get("exam_date", ""), rec.get("session", "General"),
             rec.get("semester", ""), rec.get("written_total", 0),
@@ -525,7 +520,7 @@ def export_student_pdf(index: int):
     elements = [
         Paragraph(SETTINGS.get("college_name") or "MarkFlow Studio Pro", title_s),
         Paragraph(f"Individual Student Mark Slip &bull; {SETTINGS.get('department', '')}", sub_s),
-        Paragraph(f"<b>Register No:</b> {rec.get('roll_no', '')} &nbsp;&nbsp; <b>Name:</b> {rec.get('student_name', '-') or '-'} &nbsp;&nbsp; <b>Semester:</b> {rec.get('semester', '-') or '-'}", styles["Normal"]),
+        Paragraph(f"<b>Register No:</b> {rec.get('roll_no', '')} &nbsp;&nbsp; <b>Semester:</b> {rec.get('semester', '-') or '-'}", styles["Normal"]),
         Paragraph(f"<b>Subject Code:</b> {rec.get('subject_code', '-') or '-'} &nbsp;&nbsp; <b>Subject Title:</b> {rec.get('subject', '-') or '-'}", styles["Normal"]),
         Paragraph(f"<b>Date:</b> {rec.get('exam_date', '-') or '-'} &nbsp;&nbsp; <b>Session:</b> {rec.get('session', 'General')} &nbsp;&nbsp; <b>Scanned:</b> {rec.get('scanned_at', '-')}", sub_s),
     ]
