@@ -10,6 +10,7 @@ import pymupdf as fitz  # PyMuPDF (no deprecation warning)
 import qrcode
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
@@ -183,7 +184,7 @@ async def scan_sheet(
         try:
             doc = fitz.open(stream=raw_bytes, filetype="pdf")
             for i, page in enumerate(doc):
-                pix = page.get_pixmap(dpi=300)
+                pix = page.get_pixmap(dpi=200)
                 pages_to_scan.append((pix.tobytes("png"), "image/png", ".png", f"Page {i + 1}"))
             doc.close()
         except Exception as e:
@@ -211,7 +212,7 @@ async def scan_sheet(
             with open(img_path, "wb") as f:
                 f.write(image_bytes)
 
-            data = extract_marks_from_image(image_bytes, mime_type=mime_type)
+            data = await run_in_threadpool(extract_marks_from_image, image_bytes, mime_type)
             if not data.get("session"):
                 data["session"] = session_override or "General"
             if not data.get("subject_code") and SETTINGS.get("subject_code"):

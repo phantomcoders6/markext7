@@ -633,6 +633,11 @@
       const sess = document.getElementById('scanSessionInput').value.trim() || 'General';
       let last = null, lastIdx = -1, dupFlag = false;
 
+      const lastScanBox = document.getElementById('lastScanBox');
+      if (!records.length) {
+        lastScanBox.innerHTML = 'Scanning sheet... reading handwritten marks and verifying totals.';
+      }
+
       for (const file of files) {
         const isPdf = file.type === 'application/pdf' || (file.name || '').toLowerCase().endsWith('.pdf');
         if (isPdf && window.pdfjsLib) {
@@ -642,31 +647,58 @@
             const buf = await file.arrayBuffer();
             const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
             const total = pdf.numPages;
+            const BATCH_SIZE = 2;
+            let completed = 0;
 
-            for (let pageNum = 1; pageNum <= total; pageNum++) {
-              prog.textContent = `Scanning page ${pageNum} of ${total} (${file.name})...`;
-              const page = await pdf.getPage(pageNum);
-              const viewport = page.getViewport({ scale: 2.5 });
-              const canvas = document.createElement('canvas');
-              canvas.width = viewport.width;
-              canvas.height = viewport.height;
-              const ctx = canvas.getContext('2d');
-              await page.render({ canvasContext: ctx, viewport }).promise;
+            for (let start = 1; start <= total; start += BATCH_SIZE) {
+              const end = Math.min(total, start + BATCH_SIZE - 1);
+              prog.textContent = start === end
+                ? `Scanning page ${start} of ${total} (${file.name})...`
+                : `Scanning pages ${start}–${end} of ${total} (${file.name})...`;
 
-              const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-              const pageFile = new File([blob], `${file.name}_p${pageNum}.png`, { type: 'image/png' });
+              const pageJobs = [];
+              for (let pageNum = start; pageNum <= end; pageNum++) {
+                const page = await pdf.getPage(pageNum);
+                const viewport = page.getViewport({ scale: 2.0 });
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                const ctx = canvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport }).promise;
 
-              try {
-                const data = await scanSingleBlob(pageFile, sess);
-                records.push(data.record);
-                last = data.record;
-                lastIdx = records.length - 1;
-                dupFlag = !!data.duplicate;
-                renderLastScan(last, lastIdx, dupFlag);
-                renderAll();
-              } catch (pageErr) {
-                toast(`Page ${pageNum} error: ${pageErr.message}`);
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+                const pageFile = new File([blob], `${file.name}_p${pageNum}.jpg`, { type: 'image/jpeg' });
+                pageJobs.push(
+                  scanSingleBlob(pageFile, sess)
+                    .then(data => ({ ok: true, pageNum, data }))
+                    .catch(err => ({ ok: false, pageNum, err }))
+                );
               }
+
+              const batchResults = await Promise.all(pageJobs);
+              batchResults
+                .filter(item => item.ok)
+                .sort((a, b) => a.data.index - b.data.index)
+                .forEach(item => {
+                  if (typeof item.data.index === 'number' && item.data.index >= 0) {
+                    records[item.data.index] = item.data.record;
+                    lastIdx = item.data.index;
+                  } else {
+                    records.push(item.data.record);
+                    lastIdx = records.length - 1;
+                  }
+                  last = item.data.record;
+                  dupFlag = !!item.data.duplicate;
+                });
+              for (const item of batchResults) {
+                completed++;
+                if (!item.ok) {
+                  toast(`Page ${item.pageNum} error: ${item.err.message}`);
+                }
+              }
+              if (last) renderLastScan(last, lastIdx, dupFlag);
+              renderAll();
+              prog.textContent = `Scanned ${completed} of ${total} pages (${file.name})...`;
             }
             prog.textContent = `Done! Scanned ${total} pages from ${file.name}.`;
             toast(`Finished scanning ${total} pages from ${file.name}`);

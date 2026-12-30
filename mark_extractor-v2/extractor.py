@@ -144,7 +144,7 @@ _OCR_DIGIT_MAP = str.maketrans({
 })
 
 
-def _preprocess_image(image_bytes: bytes, mime_type: str) -> Tuple[bytes, str]:
+def _preprocess_image(image_bytes: bytes, mime_type: str, high_res: bool = False) -> Tuple[bytes, str]:
     """Fix EXIF rotation and gently boost readability while preserving red ink."""
     if Image is None or not image_bytes:
         return image_bytes, mime_type
@@ -163,11 +163,18 @@ def _preprocess_image(image_bytes: bytes, mime_type: str) -> Tuple[bytes, str]:
 
             w, h = im.size
             max_side = max(w, h)
-            if 0 < max_side < 1600:
-                scale = min(2400 / max_side, 2.5)
+            if high_res:
+                min_target, max_target, hard_cap, quality = 1600, 2400, 3200, 94
+                down_target = 2800
+            else:
+                min_target, max_target, hard_cap, quality = 1400, 1800, 2200, 88
+                down_target = 1800
+
+            if 0 < max_side < min_target:
+                scale = min(max_target / max_side, 2.5)
                 im = im.resize((int(round(w * scale)), int(round(h * scale))), Image.Resampling.LANCZOS)
-            elif max_side > 3200:
-                scale = 2800 / max_side
+            elif max_side > hard_cap:
+                scale = down_target / max_side
                 im = im.resize((int(round(w * scale)), int(round(h * scale))), Image.Resampling.LANCZOS)
 
             # Mild enhancements keep faint red-ink marks crisp without blowing out paper texture
@@ -177,7 +184,7 @@ def _preprocess_image(image_bytes: bytes, mime_type: str) -> Tuple[bytes, str]:
 
             out = BytesIO()
             # subsampling=0 (4:4:4) preserves razor-sharp red ink edges
-            im.save(out, format="JPEG", quality=95, subsampling=0, optimize=True)
+            im.save(out, format="JPEG", quality=quality, subsampling=0, optimize=True)
             return out.getvalue(), "image/jpeg"
     except Exception:
         return image_bytes, mime_type
@@ -503,19 +510,28 @@ def _score_result(data: Dict[str, Any], uncertain_fields: List[str], remaining_d
     return (len(hard_issues), len(issues), -len(data.get("marks") or {}))
 
 
-def _build_config() -> types.GenerateContentConfig:
+def _build_config(high_res: bool = False) -> types.GenerateContentConfig:
     kwargs: Dict[str, Any] = {
         "temperature": 0.0,
         "response_mime_type": "application/json",
     }
-    if hasattr(types, "MediaResolution") and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_HIGH"):
-        kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_HIGH
+    if hasattr(types, "MediaResolution"):
+        if high_res and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_HIGH"):
+            kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_HIGH
+        elif not high_res and hasattr(types.MediaResolution, "MEDIA_RESOLUTION_MEDIUM"):
+            kwargs["media_resolution"] = types.MediaResolution.MEDIA_RESOLUTION_MEDIUM
     return types.GenerateContentConfig(**kwargs)
 
 
-def _call_gemini(image_bytes: bytes, mime_type: str, prompt: str, models: List[str]) -> str:
+def _call_gemini(
+    image_bytes: bytes,
+    mime_type: str,
+    prompt: str,
+    models: List[str],
+    high_res: bool = False,
+) -> str:
     last_err: Optional[Exception] = None
-    config = _build_config()
+    config = _build_config(high_res=high_res)
 
     for model_name in models:
         for attempt in range(2):
@@ -550,22 +566,22 @@ def _call_gemini(image_bytes: bytes, mime_type: str, prompt: str, models: List[s
 
 
 def extract_marks_from_image(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
-    proc_bytes, proc_mime = _preprocess_image(image_bytes, mime_type)
-
-    # Pass 1: High-resolution initial extraction
-    pass1_text = _call_gemini(proc_bytes, proc_mime, PROMPT, [MODEL_NAME])
+    # Pass 1: Fast medium-resolution extraction on cleaned, red-ink-safe image
+    fast_bytes, fast_mime = _preprocess_image(image_bytes, mime_type, high_res=False)
+    pass1_text = _call_gemini(fast_bytes, fast_mime, PROMPT, [MODEL_NAME], high_res=False)
     pass1_raw = _parse_json_response(pass1_text)
     best_data, best_uncertain, best_dups = _sanitize_result(pass1_raw)
     issues = _find_consistency_issues(best_data, best_uncertain, best_dups)
 
-    # Pass 2: Targeted handwriting verification ONLY when inconsistencies or uncertainty exist
+    # Pass 2: Full high-resolution re-read ONLY when inconsistencies or uncertainty exist
     if issues:
         try:
+            hi_bytes, hi_mime = _preprocess_image(image_bytes, mime_type, high_res=True)
             verify_prompt = VERIFY_PROMPT_TEMPLATE.format(
                 issues="\n".join(f"- {issue}" for issue in issues),
                 previous_json=json.dumps(best_data, indent=2),
             )
-            pass2_text = _call_gemini(proc_bytes, proc_mime, verify_prompt, VERIFY_MODELS)
+            pass2_text = _call_gemini(hi_bytes, hi_mime, verify_prompt, VERIFY_MODELS, high_res=True)
             pass2_raw = _parse_json_response(pass2_text)
             cand_data, cand_uncertain, cand_dups = _sanitize_result(pass2_raw)
             if _score_result(cand_data, cand_uncertain, cand_dups) < _score_result(best_data, best_uncertain, best_dups):
