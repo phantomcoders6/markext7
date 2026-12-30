@@ -183,7 +183,7 @@ async def scan_sheet(
         try:
             doc = fitz.open(stream=raw_bytes, filetype="pdf")
             for i, page in enumerate(doc):
-                pix = page.get_pixmap(dpi=200)
+                pix = page.get_pixmap(dpi=300)
                 pages_to_scan.append((pix.tobytes("png"), "image/png", ".png", f"Page {i + 1}"))
             doc.close()
         except Exception as e:

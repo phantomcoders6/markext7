@@ -646,7 +646,7 @@
             for (let pageNum = 1; pageNum <= total; pageNum++) {
               prog.textContent = `Scanning page ${pageNum} of ${total} (${file.name})...`;
               const page = await pdf.getPage(pageNum);
-              const viewport = page.getViewport({ scale: 2.0 });
+              const viewport = page.getViewport({ scale: 2.5 });
               const canvas = document.createElement('canvas');
               canvas.width = viewport.width;
               canvas.height = viewport.height;
