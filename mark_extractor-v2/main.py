@@ -192,9 +192,6 @@ def auth_register(payload: RegisterAdminIn, request: Request, response: Response
         setup_code=payload.setup_code,
     )
     # Sign in automatically when registering the first admin or when not already signed in
-    if auth.get_current_user(request) is None:
-        auth.set_session_cookie(response, user, request)
-    return {"status": "ok", "user": auth._public_user(user), "recovery_key": recovery_key}
 
 
 @app.post("/auth/logout")
