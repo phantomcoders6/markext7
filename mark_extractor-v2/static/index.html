@@ -1203,8 +1203,8 @@
       };
       document.getElementById('authTitle').textContent = titles[tab][0];
       document.getElementById('authSubtitle').textContent = titles[tab][1];
-      document.getElementById('setupCodeField').style.display = (tab === 'register' && authState.has_admin) ? 'flex' : 'none';
-      document.getElementById('regSetupCode').required = (tab === 'register' && authState.has_admin);
+      document.getElementById('setupCodeField').style.display = 'none';
+      document.getElementById('regSetupCode').required = false;
     }
 
     function showRecoveryModal(key, title, sub, onContinue) {
