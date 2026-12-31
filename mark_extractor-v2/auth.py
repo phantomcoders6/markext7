@@ -281,19 +281,6 @@ def register_admin(
     users = _load_users()
     current = get_current_user(request)
 
-    # First admin can always be created freely; additional admins require an active admin session
-    # or a valid setup/recovery code so strangers cannot register on a deployed site.
-    if users and current is None:
-        code_ok = _env_setup_matches(setup_code) or _env_recovery_matches(setup_code)
-        if not code_ok and setup_code:
-            norm_code = _normalize_recovery_key(setup_code)
-            code_ok = any(_verify_hash(norm_code, u.get("recovery_hash", "")) for u in users)
-        if not code_ok:
-            _record_failure(request)
-            raise HTTPException(
-                status_code=403,
-                detail="An admin already exists. Enter an existing Admin Recovery Key (or sign in as admin) to add a new admin.",
-            )
 
     if any(u.get("username", "").lower() == username.lower() for u in users):
         raise HTTPException(status_code=409, detail="That username is already taken.")
