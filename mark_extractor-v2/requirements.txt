@@ -8,3 +8,4 @@ python-dotenv
 reportlab
 qrcode[pil]
 PyMuPDF
+psycopg[binary]>=3.2

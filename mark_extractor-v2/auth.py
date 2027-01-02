@@ -11,9 +11,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, Request, Response
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-USERS_FILE = os.path.join(BASE_DIR, "users.json")
-SECRET_FILE = os.path.join(BASE_DIR, ".auth_secret")
+import db
+
 COOKIE_NAME = "markflow_session"
 SESSION_TTL_SECONDS = 14 * 24 * 3600  # 14 days
 
@@ -22,29 +21,7 @@ _FAILED_ATTEMPTS: Dict[str, List[float]] = {}
 _MAX_FAILS = 12
 _WINDOW_SECONDS = 120
 
-
-def _load_secret() -> bytes:
-    env_secret = os.getenv("AUTH_SECRET", "").strip()
-    if env_secret:
-        return env_secret.encode("utf-8")
-    if os.path.exists(SECRET_FILE):
-        try:
-            with open(SECRET_FILE, "r", encoding="utf-8") as f:
-                s = f.read().strip()
-                if len(s) >= 32:
-                    return s.encode("utf-8")
-        except Exception:
-            pass
-    new_secret = secrets.token_hex(32)
-    try:
-        with open(SECRET_FILE, "w", encoding="utf-8") as f:
-            f.write(new_secret)
-    except Exception:
-        pass
-    return new_secret.encode("utf-8")
-
-
-_AUTH_SECRET = _load_secret()
+_AUTH_SECRET = db.load_or_create_auth_secret().encode("utf-8")
 
 
 def _hash_value(value: str) -> str:
@@ -65,22 +42,7 @@ def _verify_hash(value: str, stored: str) -> bool:
 
 
 def _load_users() -> List[Dict[str, Any]]:
-    if os.path.exists(USERS_FILE):
-        try:
-            with open(USERS_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    return data
-        except Exception:
-            return []
-    return []
-
-
-def _save_users(users: List[Dict[str, Any]]) -> None:
-    tmp_path = f"{USERS_FILE}.tmp.{os.getpid()}"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(users, f, indent=2)
-    os.replace(tmp_path, USERS_FILE)
+    return db.load_users()
 
 
 def seed_admin_from_env() -> None:
@@ -93,7 +55,7 @@ def seed_admin_from_env() -> None:
     if any((u.get("username") or "").strip().lower() == env_user.lower() for u in users):
         return
     env_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
-    users.append({
+    db.save_user({
         "username": env_user,
         "email": env_email,
         "full_name": env_user,
@@ -101,7 +63,6 @@ def seed_admin_from_env() -> None:
         "token_version": 1,
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     })
-    _save_users(users)
 
 
 def _public_user(u: Dict[str, Any]) -> Dict[str, Any]:
@@ -260,8 +221,7 @@ def register_admin(
         "token_version": 1,
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
-    users.append(new_user)
-    _save_users(users)
+    db.save_user(new_user)
     _clear_failures(request)
     return new_user
 
@@ -321,7 +281,7 @@ def reset_password(
         if u_name == ident or (u_email and u_email == ident):
             u["password_hash"] = _hash_value(new_password)
             u["token_version"] = int(u.get("token_version", 1)) + 1
-            _save_users(users)
+            db.save_user(u)
             _clear_failures(request)
             return u
 

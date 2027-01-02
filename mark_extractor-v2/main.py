@@ -23,9 +23,11 @@ from reportlab.platypus import Image as RLImage
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import auth
+import db
 from extractor import extract_marks_from_image
 
 load_dotenv()
+db.init_db()
 auth.seed_admin_from_env()
 
 app = FastAPI(title="MarkFlow Studio Pro v3")
@@ -64,12 +66,32 @@ DEFAULT_SETTINGS = {
     "question_max": {},  # e.g. {"Q1": 10, "Q2": 10}
 }
 
-RECORDS: List[dict] = load_json(DATA_FILE, [])
-SETTINGS: dict = {**DEFAULT_SETTINGS, **load_json(SETTINGS_FILE, {})}
-LAST_DELETED: Optional[dict] = None
+# Undo buffer scoped strictly per admin username
+LAST_DELETED_BY_USER: Dict[str, Optional[dict]] = {}
 
 
-def recompute(rec: dict) -> dict:
+def _owner_of(user: dict) -> str:
+    return (user.get("username") or "").strip().lower()
+
+
+def _get_records(user: dict) -> List[dict]:
+    return db.load_records(_owner_of(user))
+
+
+def _save_records(user: dict, records: List[dict]) -> None:
+    db.save_records(_owner_of(user), records)
+
+
+def _get_settings(user: dict) -> dict:
+    return db.load_settings(_owner_of(user), DEFAULT_SETTINGS)
+
+
+def _save_settings(user: dict, settings: dict) -> None:
+    db.save_settings(_owner_of(user), settings)
+
+
+def recompute(rec: dict, settings: Optional[dict] = None) -> dict:
+    active_settings = settings or DEFAULT_SETTINGS
     marks = {}
     for k, v in (rec.get("marks") or {}).items():
         key = str(k).strip()
@@ -77,7 +99,7 @@ def recompute(rec: dict) -> dict:
             continue
         marks[key] = round(float(v), 2)
 
-    best_n = int(SETTINGS.get("best_of_n") or 0)
+    best_n = int(active_settings.get("best_of_n") or 0)
     sorted_scores = sorted(marks.values(), reverse=True)
     if best_n > 0 and len(sorted_scores) > best_n:
         calc_total = round(sum(sorted_scores[:best_n]), 2)
@@ -88,12 +110,12 @@ def recompute(rec: dict) -> dict:
 
     written_total = round(float(rec.get("written_total", calc_total)), 2)
 
-    q_max = SETTINGS.get("question_max") or {}
+    q_max = active_settings.get("question_max") or {}
     over_marked = []
     for q, score in marks.items():
         if q in q_max and float(q_max[q]) > 0 and score > float(q_max[q]):
             over_marked.append(f"{q} ({score}>{q_max[q]})")
-    max_total = float(SETTINGS.get("default_max_total") or 0)
+    max_total = float(active_settings.get("default_max_total") or 0)
     if max_total > 0 and calc_total > max_total:
         over_marked.append(f"Total ({calc_total}>{max_total})")
 
@@ -157,7 +179,10 @@ class ForgotUsernameIn(BaseModel):
 
 @app.get("/")
 def serve_home():
-    return FileResponse("static/index.html")
+    return FileResponse(
+        "static/index.html",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 @app.get("/manifest.json")
@@ -217,32 +242,39 @@ def auth_list_admins(_: dict = Depends(auth.require_admin)):
     return {"admins": auth.list_admins_public()}
 
 
+@app.get("/media/{image_id}")
+def serve_private_media(image_id: str, current_user: dict = Depends(auth.require_admin)):
+    found = db.load_image(_owner_of(current_user), image_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Image not found.")
+    img_bytes, mime_type = found
+    return StreamingResponse(BytesIO(img_bytes), media_type=mime_type)
+
+
 @app.get("/records")
-def get_records(_: dict = Depends(auth.require_admin)):
-    return {"records": RECORDS, "settings": SETTINGS}
+def get_records(current_user: dict = Depends(auth.require_admin)):
+    return {"records": _get_records(current_user), "settings": _get_settings(current_user)}
 
 
 @app.get("/settings")
-def get_settings(_: dict = Depends(auth.require_admin)):
-    return {"settings": SETTINGS}
+def get_settings(current_user: dict = Depends(auth.require_admin)):
+    return {"settings": _get_settings(current_user)}
 
 
 @app.put("/settings")
-def update_settings(payload: SettingsIn, _: dict = Depends(auth.require_admin)):
-    global SETTINGS
-    SETTINGS = {**DEFAULT_SETTINGS, **payload.model_dump()}
-    save_json(SETTINGS_FILE, SETTINGS)
-    for i in range(len(RECORDS)):
-        RECORDS[i] = recompute(RECORDS[i])
-    save_json(DATA_FILE, RECORDS)
-    return {"status": "ok", "settings": SETTINGS, "records": RECORDS}
+def update_settings(payload: SettingsIn, current_user: dict = Depends(auth.require_admin)):
+    settings = {**DEFAULT_SETTINGS, **payload.model_dump()}
+    _save_settings(current_user, settings)
+    records = [recompute(r, settings) for r in _get_records(current_user)]
+    _save_records(current_user, records)
+    return {"status": "ok", "settings": settings, "records": records}
 
 
 @app.post("/scan")
 async def scan_sheet(
     file: UploadFile = File(...),
     session: str = Form("General"),
-    _: dict = Depends(auth.require_admin),
+    current_user: dict = Depends(auth.require_admin),
 ):
     content_type = file.content_type or ""
     filename = (file.filename or "").lower()
@@ -275,6 +307,8 @@ async def scan_sheet(
     if not pages_to_scan:
         raise HTTPException(status_code=400, detail="No pages found in the uploaded file.")
 
+    owner = _owner_of(current_user)
+    user_settings = _get_settings(current_user)
     added_records = []
     last_index = -1
     any_duplicate = False
@@ -282,28 +316,26 @@ async def scan_sheet(
 
     try:
         for image_bytes, mime_type, ext, page_label in pages_to_scan:
-            img_filename = f"{uuid.uuid4().hex}{ext}"
-            img_path = os.path.join(UPLOAD_DIR, img_filename)
-            with open(img_path, "wb") as f:
-                f.write(image_bytes)
+            image_url = db.save_image(owner, image_bytes, mime_type, ext)
 
             data = await run_in_threadpool(extract_marks_from_image, image_bytes, mime_type)
             if not data.get("session"):
                 data["session"] = session_override or "General"
-            if not data.get("subject_code") and SETTINGS.get("subject_code"):
-                data["subject_code"] = SETTINGS.get("subject_code", "")
+            if not data.get("subject_code") and user_settings.get("subject_code"):
+                data["subject_code"] = user_settings.get("subject_code", "")
 
-            data["image_url"] = f"/static/uploads/{img_filename}"
+            data["image_url"] = image_url
             data["scanned_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
             data["edited"] = False
-            data = recompute(data)
+            data = recompute(data, user_settings)
 
             data["audit_log"] = [
                 f"{data['scanned_at']} — Initial AI scan ({page_label}, Total: {data['calculated_total']})"
             ]
 
+            records = _get_records(current_user)
             dup_indices = [
-                i for i, r in enumerate(RECORDS)
+                i for i, r in enumerate(records)
                 if r.get("roll_no", "").strip().lower() == data["roll_no"].strip().lower()
                 and r.get("session", "General") == data["session"]
             ]
@@ -311,11 +343,10 @@ async def scan_sheet(
                 any_duplicate = True
                 total_dup_count += len(dup_indices)
 
-            RECORDS.append(data)
+            records.append(data)
+            _save_records(current_user, records)
             added_records.append(data)
-            last_index = len(RECORDS) - 1
-
-        save_json(DATA_FILE, RECORDS)
+            last_index = len(records) - 1
 
         return {
             "status": "ok",
@@ -332,10 +363,12 @@ async def scan_sheet(
 
 
 @app.put("/records/{index}")
-def update_record(index: int, payload: UpdateRecordIn, _: dict = Depends(auth.require_admin)):
-    if not (0 <= index < len(RECORDS)):
+def update_record(index: int, payload: UpdateRecordIn, current_user: dict = Depends(auth.require_admin)):
+    records = _get_records(current_user)
+    user_settings = _get_settings(current_user)
+    if not (0 <= index < len(records)):
         raise HTTPException(status_code=404, detail="Record not found.")
-    rec = RECORDS[index]
+    rec = records[index]
     old_total = rec.get("calculated_total", 0)
     rec["roll_no"] = payload.roll_no.strip() or "UNKNOWN"
     rec["subject_code"] = payload.subject_code.strip()
@@ -345,61 +378,63 @@ def update_record(index: int, payload: UpdateRecordIn, _: dict = Depends(auth.re
     rec["semester"] = payload.semester.strip()
     rec["written_total"] = payload.written_total
     rec["marks"] = payload.marks
-    rec = recompute(rec)
+    rec = recompute(rec, user_settings)
     rec["edited"] = True
     rec["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     rec.setdefault("audit_log", []).append(
-        f"{rec['updated_at']} — Edited by {SETTINGS.get('evaluator_name', 'Evaluator')} "
+        f"{rec['updated_at']} — Edited by {user_settings.get('evaluator_name', current_user['username'])} "
         f"(Total: {old_total} -> {rec['calculated_total']})"
     )
-    RECORDS[index] = rec
-    save_json(DATA_FILE, RECORDS)
+    records[index] = rec
+    _save_records(current_user, records)
     return {"status": "updated", "record": rec, "index": index}
 
 
 @app.delete("/delete/{index}")
-def delete_record(index: int, _: dict = Depends(auth.require_admin)):
-    global LAST_DELETED
-    if 0 <= index < len(RECORDS):
-        removed = RECORDS.pop(index)
-        LAST_DELETED = {"record": removed, "index": index}
-        save_json(DATA_FILE, RECORDS)
+def delete_record(index: int, current_user: dict = Depends(auth.require_admin)):
+    owner = _owner_of(current_user)
+    records = _get_records(current_user)
+    if 0 <= index < len(records):
+        removed = records.pop(index)
+        LAST_DELETED_BY_USER[owner] = {"record": removed, "index": index}
+        _save_records(current_user, records)
         return {"status": "deleted", "removed": removed}
     raise HTTPException(status_code=404, detail="Record not found.")
 
 
 @app.post("/undo-delete")
-def undo_delete(_: dict = Depends(auth.require_admin)):
-    global LAST_DELETED
-    if not LAST_DELETED:
+def undo_delete(current_user: dict = Depends(auth.require_admin)):
+    owner = _owner_of(current_user)
+    last_deleted = LAST_DELETED_BY_USER.get(owner)
+    if not last_deleted:
         raise HTTPException(status_code=404, detail="Nothing to undo.")
-    idx = min(LAST_DELETED["index"], len(RECORDS))
-    RECORDS.insert(idx, LAST_DELETED["record"])
-    restored = LAST_DELETED["record"]
-    LAST_DELETED = None
-    save_json(DATA_FILE, RECORDS)
+    records = _get_records(current_user)
+    idx = min(last_deleted["index"], len(records))
+    records.insert(idx, last_deleted["record"])
+    restored = last_deleted["record"]
+    LAST_DELETED_BY_USER[owner] = None
+    _save_records(current_user, records)
     return {"status": "restored", "record": restored, "index": idx}
 
 
 @app.post("/clear")
-def clear_records(_: dict = Depends(auth.require_admin)):
-    global LAST_DELETED
-    RECORDS.clear()
-    LAST_DELETED = None
-    save_json(DATA_FILE, RECORDS)
+def clear_records(current_user: dict = Depends(auth.require_admin)):
+    owner = _owner_of(current_user)
+    LAST_DELETED_BY_USER[owner] = None
+    _save_records(current_user, [])
     return {"status": "cleared"}
 
 
-def filter_by_session(session: str) -> List[dict]:
+def filter_by_session(records: List[dict], session: str) -> List[dict]:
     if not session or session == "__ALL__":
-        return RECORDS
-    return [r for r in RECORDS if r.get("session", "General") == session]
+        return records
+    return [r for r in records if r.get("session", "General") == session]
 
 
 @app.get("/export")
 @app.get("/export/xlsx")
-def export_excel(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
-    items = filter_by_session(session)
+def export_excel(session: str = "__ALL__", current_user: dict = Depends(auth.require_admin)):
+    items = filter_by_session(_get_records(current_user), session)
     wb = Workbook()
     ws = wb.active
     ws.title = "Extracted Marks"
@@ -474,8 +509,8 @@ def export_excel(session: str = "__ALL__", _: dict = Depends(auth.require_admin)
 
 
 @app.get("/export/csv")
-def export_csv(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
-    items = filter_by_session(session)
+def export_csv(session: str = "__ALL__", current_user: dict = Depends(auth.require_admin)):
+    items = filter_by_session(_get_records(current_user), session)
     sio = StringIO()
     writer = csv.writer(sio)
     writer.writerow([
@@ -504,8 +539,8 @@ def export_csv(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
 
 
 @app.get("/export/json")
-def export_json(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
-    items = filter_by_session(session)
+def export_json(session: str = "__ALL__", current_user: dict = Depends(auth.require_admin)):
+    items = filter_by_session(_get_records(current_user), session)
     buf = BytesIO(json.dumps(items, indent=2).encode("utf-8"))
     return StreamingResponse(
         buf,
@@ -515,8 +550,9 @@ def export_json(session: str = "__ALL__", _: dict = Depends(auth.require_admin))
 
 
 @app.get("/export/pdf")
-def export_pdf(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
-    items = filter_by_session(session)
+def export_pdf(session: str = "__ALL__", current_user: dict = Depends(auth.require_admin)):
+    items = filter_by_session(_get_records(current_user), session)
+    user_settings = _get_settings(current_user)
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=20, rightMargin=20, topMargin=22, bottomMargin=22)
     styles = getSampleStyleSheet()
@@ -525,9 +561,9 @@ def export_pdf(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
     sub_style = ParagraphStyle("Sub", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=8, spaceAfter=10)
 
     elements = [
-        Paragraph(SETTINGS.get("college_name") or "MarkFlow Studio Pro", college_style),
-        Paragraph(f"{SETTINGS.get('department', '')} &bull; Subject: {SETTINGS.get('subject_code', '')} &bull; Session: {'All Sessions' if session == '__ALL__' else session}", dept_style),
-        Paragraph(f"Generated on {datetime.now().strftime('%d %b %Y, %I:%M %p')} &bull; Total Records: {len(items)} &bull; Evaluator: {SETTINGS.get('evaluator_name', '')}", sub_style),
+        Paragraph(user_settings.get("college_name") or "MarkFlow Studio Pro", college_style),
+        Paragraph(f"{user_settings.get('department', '')} &bull; Subject: {user_settings.get('subject_code', '')} &bull; Session: {'All Sessions' if session == '__ALL__' else session}", dept_style),
+        Paragraph(f"Generated on {datetime.now().strftime('%d %b %Y, %I:%M %p')} &bull; Total Records: {len(items)} &bull; Evaluator: {user_settings.get('evaluator_name', '')}", sub_style),
     ]
 
     data = [["#", "Reg No", "Sub Code", "Subject Title", "Date", "Sess", "Sem", "Wrt", "Calc", "Status", "Marks"]]
@@ -573,7 +609,7 @@ def export_pdf(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
     tbl.setStyle(TableStyle(style_cmds))
     elements.append(tbl)
     elements.append(Spacer(1, 20))
-    elements.append(Paragraph(f"Verified &amp; Signed by: _________________________ ({SETTINGS.get('evaluator_name', 'Evaluator')})", sub_style))
+    elements.append(Paragraph(f"Verified &amp; Signed by: _________________________ ({user_settings.get('evaluator_name', 'Evaluator')})", sub_style))
     doc.build(elements)
     buf.seek(0)
     return StreamingResponse(
@@ -584,10 +620,12 @@ def export_pdf(session: str = "__ALL__", _: dict = Depends(auth.require_admin)):
 
 
 @app.get("/export/student/{index}/pdf")
-def export_student_pdf(index: int, _: dict = Depends(auth.require_admin)):
-    if not (0 <= index < len(RECORDS)):
+def export_student_pdf(index: int, current_user: dict = Depends(auth.require_admin)):
+    records = _get_records(current_user)
+    user_settings = _get_settings(current_user)
+    if not (0 <= index < len(records)):
         raise HTTPException(status_code=404, detail="Record not found.")
-    rec = RECORDS[index]
+    rec = records[index]
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
@@ -595,8 +633,8 @@ def export_student_pdf(index: int, _: dict = Depends(auth.require_admin)):
     sub_s = ParagraphStyle("S", parent=styles["Normal"], textColor=colors.HexColor("#4B6359"), fontSize=10, spaceAfter=12)
 
     elements = [
-        Paragraph(SETTINGS.get("college_name") or "MarkFlow Studio Pro", title_s),
-        Paragraph(f"Individual Student Mark Slip &bull; {SETTINGS.get('department', '')}", sub_s),
+        Paragraph(user_settings.get("college_name") or "MarkFlow Studio Pro", title_s),
+        Paragraph(f"Individual Student Mark Slip &bull; {user_settings.get('department', '')}", sub_s),
         Paragraph(f"<b>Register No:</b> {rec.get('roll_no', '')} &nbsp;&nbsp; <b>Semester:</b> {rec.get('semester', '-') or '-'}", styles["Normal"]),
         Paragraph(f"<b>Subject Code:</b> {rec.get('subject_code', '-') or '-'} &nbsp;&nbsp; <b>Subject Title:</b> {rec.get('subject', '-') or '-'}", styles["Normal"]),
         Paragraph(f"<b>Date:</b> {rec.get('exam_date', '-') or '-'} &nbsp;&nbsp; <b>Session:</b> {rec.get('session', 'General')} &nbsp;&nbsp; <b>Scanned:</b> {rec.get('scanned_at', '-')}", sub_s),
@@ -646,7 +684,7 @@ def export_student_pdf(index: int, _: dict = Depends(auth.require_admin)):
     elements.append(Paragraph("Scan QR to verify authentic mark summary &amp; tamper status.", sub_s))
 
     elements.append(Spacer(1, 18))
-    elements.append(Paragraph(f"Evaluator Signature: _________________________ ({SETTINGS.get('evaluator_name', 'Evaluator')})", sub_s))
+    elements.append(Paragraph(f"Evaluator Signature: _________________________ ({user_settings.get('evaluator_name', 'Evaluator')})", sub_s))
     doc.build(elements)
     buf.seek(0)
     return StreamingResponse(
