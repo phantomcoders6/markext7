@@ -142,21 +142,17 @@ class LoginIn(BaseModel):
 
 class RegisterAdminIn(BaseModel):
     username: str
+    email: str
     password: str
-    email: str = ""
-    full_name: str = ""
-    setup_code: str = ""
 
 
 class ForgotPasswordIn(BaseModel):
-    username: str
-    recovery_key: str
+    identifier: str
     new_password: str
 
 
 class ForgotUsernameIn(BaseModel):
-    recovery_key: str
-    email: str = ""
+    email: str
 
 
 @app.get("/")
@@ -183,15 +179,15 @@ def auth_login(payload: LoginIn, request: Request, response: Response):
 
 @app.post("/auth/register")
 def auth_register(payload: RegisterAdminIn, request: Request, response: Response):
-    user, recovery_key = auth.register_admin(
+    user = auth.register_admin(
         request,
         username=payload.username,
         password=payload.password,
         email=payload.email,
-        full_name=payload.full_name,
-        setup_code=payload.setup_code,
     )
-    # Sign in automatically when registering the first admin or when not already signed in
+    if auth.get_current_user(request) is None:
+        auth.set_session_cookie(response, user, request)
+    return {"status": "ok", "user": auth._public_user(user)}
 
 
 @app.post("/auth/logout")
@@ -202,33 +198,18 @@ def auth_logout(response: Response):
 
 @app.post("/auth/forgot-password")
 def auth_forgot_password(payload: ForgotPasswordIn, request: Request):
-    user, new_recovery_key = auth.reset_password_with_recovery(
+    user = auth.reset_password(
         request,
-        username=payload.username,
-        recovery_key=payload.recovery_key,
+        identifier=payload.identifier,
         new_password=payload.new_password,
     )
-    return {
-        "status": "ok",
-        "username": user["username"],
-        "recovery_key": new_recovery_key,
-    }
+    return {"status": "ok", "username": user["username"]}
 
 
 @app.post("/auth/forgot-username")
 def auth_forgot_username(payload: ForgotUsernameIn, request: Request):
-    username = auth.recover_username_with_key(
-        request,
-        recovery_key=payload.recovery_key,
-        email=payload.email,
-    )
+    username = auth.recover_username(request, email=payload.email)
     return {"status": "ok", "username": username}
-
-
-@app.post("/auth/rotate-recovery-key")
-def auth_rotate_key(current_user: dict = Depends(auth.require_admin)):
-    new_key = auth.rotate_recovery_key_for_user(current_user["username"])
-    return {"status": "ok", "recovery_key": new_key}
 
 
 @app.get("/auth/admins")

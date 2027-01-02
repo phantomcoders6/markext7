@@ -642,7 +642,7 @@
 
       <div class="segmented full" id="authTabs" style="margin-bottom:18px;">
         <button type="button" class="active" data-auth="login" onclick="switchAuthTab('login')">Sign In</button>
-        <button type="button" data-auth="register" onclick="switchAuthTab('register')">New Admin</button>
+        <button type="button" data-auth="register" onclick="switchAuthTab('register')">Sign Up</button>
       </div>
 
       <!-- Sign In Panel -->
@@ -667,20 +667,16 @@
         </div>
       </form>
 
-      <!-- New Admin Registration Panel -->
+      <!-- Sign Up Panel (Username, Email, Password only) -->
       <form id="panel-register" class="auth-panel" onsubmit="handleRegister(event)">
         <div class="ios-group">
           <div class="ios-group-row">
-            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-            <input type="text" id="regName" placeholder="Full Name" />
-          </div>
-          <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-            <input type="text" id="regUsername" autocomplete="username" placeholder="Username (e.g. admin_cse)" required />
+            <input type="text" id="regUsername" autocomplete="username" placeholder="Username" required />
           </div>
           <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>
-            <input type="email" id="regEmail" autocomplete="email" placeholder="Email (optional)" />
+            <input type="email" id="regEmail" autocomplete="email" placeholder="Email" required />
           </div>
           <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -689,12 +685,8 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
-          <div class="ios-group-row" id="setupCodeField" style="display:none;">
-            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-            <input type="text" id="regSetupCode" placeholder="Existing Admin Recovery Key" />
-          </div>
         </div>
-        <button type="submit" class="btn btn-primary" id="regBtn" style="width:100%;padding:13px;font-size:0.94rem;">Create Admin Account</button>
+        <button type="submit" class="btn btn-primary" id="regBtn" style="width:100%;padding:13px;font-size:0.94rem;">Create Account</button>
       </form>
 
       <!-- Forgot Password Panel -->
@@ -703,10 +695,6 @@
           <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
             <input type="text" id="fpUsername" placeholder="Username or Email" required />
-          </div>
-          <div class="ios-group-row">
-            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-            <input type="text" id="fpKey" placeholder="Recovery Key (MF-XXXX-XXXX-XXXX)" required />
           </div>
           <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -727,17 +715,13 @@
       <form id="panel-forgot-username" class="auth-panel" onsubmit="handleForgotUsername(event)">
         <div class="ios-group">
           <div class="ios-group-row">
-            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-            <input type="text" id="fuKey" placeholder="Recovery Key (MF-XXXX-XXXX-XXXX)" required />
-          </div>
-          <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>
-            <input type="email" id="fuEmail" placeholder="Email (optional filter)" />
+            <input type="email" id="fuEmail" placeholder="Registered Email" required />
           </div>
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;padding:13px;font-size:0.94rem;">Find Username</button>
         <div id="fuResult" class="recovery-box" style="display:none;">
-          <div style="font-size:0.72rem;color:var(--ink-2);font-weight:700;letter-spacing:0.06em;">RECOVERED USERNAME</div>
+          <div style="font-size:0.72rem;color:var(--ink-2);font-weight:700;letter-spacing:0.06em;">YOUR USERNAME</div>
           <div class="recovery-code" id="fuFoundUsername"></div>
           <button type="button" class="btn btn-glass btn-sm" style="margin-top:8px;" onclick="useRecoveredUsername()">Use for Sign In</button>
         </div>
@@ -980,12 +964,11 @@
           </div>
 
           <div class="glass glass-card">
-            <h3 style="font-size:1.06rem;font-weight:700;letter-spacing:-0.02em;margin-bottom:6px;">Admin &amp; Security</h3>
-            <p style="font-size:0.81rem;color:var(--ink-2);margin-bottom:14px;">Manage administrator accounts and keep a recovery key saved safely for password or username resets.</p>
+            <h3 style="font-size:1.06rem;font-weight:700;letter-spacing:-0.02em;margin-bottom:6px;">Admin Accounts</h3>
+            <p style="font-size:0.81rem;color:var(--ink-2);margin-bottom:14px;">Manage administrator accounts with simple username, email, and password access.</p>
             <div id="adminListWrap" style="margin-bottom:14px;"></div>
             <div style="display:flex;flex-direction:column;gap:8px;">
               <button class="btn btn-primary" onclick="openNewAdminModal()">+ Add New Admin</button>
-              <button class="btn btn-glass" onclick="rotateMyRecoveryKey()">Generate New Recovery Key</button>
               <button class="btn btn-danger" onclick="handleLogout()">Sign Out</button>
             </div>
           </div>
@@ -1063,22 +1046,6 @@
     </div>
   </div>
 
-  <!-- One-time Recovery Key Sheet -->
-  <div class="modal-backdrop" id="recoveryModal">
-    <div class="modal modal-sm" style="text-align:center;">
-      <div class="brand-icon" style="width:52px;height:52px;border-radius:16px;margin:0 auto 12px;font-size:1.35rem;">✓</div>
-      <h3 style="font-size:1.25rem;font-weight:700;letter-spacing:-0.025em;" id="recModalTitle">Save Your Recovery Key</h3>
-      <p style="font-size:0.84rem;color:var(--ink-2);margin-top:6px;line-height:1.45;" id="recModalSub">
-        Use this key if you ever forget your password or username. It is only shown once.
-      </p>
-      <div class="recovery-box">
-        <div class="recovery-code" id="recModalKey">MF-0000-0000-0000</div>
-        <button type="button" class="btn btn-glass btn-sm" style="margin-top:8px;" onclick="copyRecoveryKey()">Copy Key</button>
-      </div>
-      <button type="button" class="btn btn-primary" style="width:100%;padding:13px;" onclick="finishRecoveryModal()">I've Saved It, Continue</button>
-    </div>
-  </div>
-
   <!-- Add New Admin Sheet -->
   <div class="modal-backdrop" id="newAdminModal">
     <div class="modal modal-sm">
@@ -1089,16 +1056,12 @@
       <form onsubmit="handleAddAdminInsideApp(event)">
         <div class="ios-group">
           <div class="ios-group-row">
-            <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
-            <input type="text" id="naName" placeholder="Full Name" />
-          </div>
-          <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
             <input type="text" id="naUsername" placeholder="Username" required />
           </div>
           <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>
-            <input type="email" id="naEmail" placeholder="Email (optional)" />
+            <input type="email" id="naEmail" placeholder="Email" required />
           </div>
           <div class="ios-group-row">
             <svg class="lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -1118,6 +1081,18 @@
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
+    // Declare all state BEFORE any helper function calls (prevents TDZ errors)
+    let records = [];
+    let settings = {};
+    let currentUser = null;
+    let authState = { has_admin: false };
+    let filterMode = 'all';
+    let editingIndex = -1;
+    let stream = null;
+    let facingMode = 'environment';
+    let rotationDeg = 0;
+    let distChart = null, passChart = null;
+
     // Light / Dark Liquid Glass Theme
     function applyTheme(t) {
       document.documentElement.setAttribute('data-theme', t);
@@ -1134,19 +1109,6 @@
       const cur = document.documentElement.getAttribute('data-theme') || 'light';
       applyTheme(cur === 'dark' ? 'light' : 'dark');
     }
-    
-
-    let records = [];
-    let settings = {};
-    let currentUser = null;
-    let authState = { has_admin: true, setup_code_required: false };
-    let filterMode = 'all';
-    let editingIndex = -1;
-    let stream = null;
-    let facingMode = 'environment';
-    let rotationDeg = 0;
-    let distChart = null, passChart = null;
-    let pendingAfterRecovery = null;
     applyTheme(localStorage.getItem('mf_theme') || 'light');
 
     const meta = {
@@ -1196,37 +1158,13 @@
       setAuthBanner('');
 
       const titles = {
-        login: ['MarkFlow Studio', 'Sign in with your Admin ID'],
-        register: [authState.has_admin ? 'New Admin' : 'Create First Admin', authState.has_admin ? 'Authorize with an existing Recovery Key' : 'Set up your admin account to get started'],
-        'forgot-password': ['Reset Password', 'Verify with your Admin Recovery Key'],
-        'forgot-username': ['Recover Username', 'Look up your username with your Recovery Key'],
+        login: ['MarkFlow Studio', 'Sign in to your workspace'],
+        register: ['Create Account', 'Sign up with username, email & password'],
+        'forgot-password': ['Reset Password', 'Enter your username or email'],
+        'forgot-username': ['Recover Username', 'Enter your registered email'],
       };
       document.getElementById('authTitle').textContent = titles[tab][0];
       document.getElementById('authSubtitle').textContent = titles[tab][1];
-      document.getElementById('setupCodeField').style.display = 'none';
-      document.getElementById('regSetupCode').required = false;
-    }
-
-    function showRecoveryModal(key, title, sub, onContinue) {
-      document.getElementById('recModalKey').textContent = key;
-      document.getElementById('recModalTitle').textContent = title || 'Save Your Recovery Key';
-      document.getElementById('recModalSub').textContent = sub || 'Keep this key safe. You need it if you ever forget your password or username.';
-      pendingAfterRecovery = onContinue || null;
-      document.getElementById('recoveryModal').classList.add('open');
-    }
-
-    function copyRecoveryKey() {
-      const key = document.getElementById('recModalKey').textContent;
-      navigator.clipboard?.writeText(key).then(() => toast('Recovery Key copied')).catch(() => toast('Select and copy the key manually'));
-    }
-
-    function finishRecoveryModal() {
-      closeModal('recoveryModal');
-      if (pendingAfterRecovery) {
-        const fn = pendingAfterRecovery;
-        pendingAfterRecovery = null;
-        fn();
-      }
     }
 
     function showAuthScreen(state) {
@@ -1237,7 +1175,6 @@
       document.getElementById('authScreen').classList.remove('hidden');
       if (!authState.has_admin) {
         switchAuthTab('register');
-        setAuthBanner('First-time setup: create your admin account. You will receive a one-time Recovery Key for password & username recovery.', 'info');
       } else {
         switchAuthTab('login');
       }
@@ -1245,9 +1182,9 @@
 
     function enterApp(user) {
       currentUser = user;
-      const name = user.full_name || user.username || 'Admin';
+      const name = user.username || 'Admin';
       document.getElementById('adminDisplayName').textContent = name;
-      document.getElementById('adminDisplayHandle').textContent = `@${user.username || 'admin'}`;
+      document.getElementById('adminDisplayHandle').textContent = user.email || `@${name}`;
       document.getElementById('adminAvatar').textContent = name.charAt(0).toUpperCase();
       document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('appShell').classList.remove('locked');
@@ -1258,7 +1195,7 @@
     async function apiFetch(url, options = {}) {
       const res = await fetch(url, { credentials: 'same-origin', ...options });
       if (res.status === 401 && !url.startsWith('/auth/')) {
-        showAuthScreen({ has_admin: true, setup_code_required: true });
+        showAuthScreen({ has_admin: true });
         toast('Session expired — please sign in again');
         throw new Error('Unauthorized');
       }
@@ -1273,7 +1210,7 @@
         if (data.authenticated && data.user) enterApp(data.user);
         else showAuthScreen(data);
       } catch (e) {
-        showAuthScreen({ has_admin: true, setup_code_required: true });
+        showAuthScreen({ has_admin: true });
       }
     }
 
@@ -1294,7 +1231,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Sign in failed');
         document.getElementById('loginPassword').value = '';
-        toast(`Welcome back, ${data.user.full_name || data.user.username}`);
+        toast(`Welcome back, ${data.user.username}`);
         enterApp(data.user);
       } catch (err) {
         setAuthBanner(err.message, 'error');
@@ -1313,26 +1250,21 @@
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            full_name: document.getElementById('regName').value.trim(),
             username: document.getElementById('regUsername').value.trim(),
             email: document.getElementById('regEmail').value.trim(),
             password: document.getElementById('regPassword').value,
-            setup_code: document.getElementById('regSetupCode').value.trim(),
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Could not create admin');
+        if (!res.ok) throw new Error(data.detail || 'Could not create account');
         authState.has_admin = true;
-        showRecoveryModal(
-          data.recovery_key,
-          'Admin Account Created',
-          'Save this one-time Recovery Key safely. You will need it to reset your password or recover your username.',
-          () => enterApp(data.user)
-        );
+        document.getElementById('regPassword').value = '';
+        toast(`Welcome, ${data.user.username}`);
+        enterApp(data.user);
       } catch (err) {
         setAuthBanner(err.message, 'error');
       } finally {
-        btn.disabled = false; btn.textContent = 'Create Admin Account';
+        btn.disabled = false; btn.textContent = 'Create Account';
       }
     }
 
@@ -1344,23 +1276,16 @@
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            username: document.getElementById('fpUsername').value.trim(),
-            recovery_key: document.getElementById('fpKey').value.trim(),
+            identifier: document.getElementById('fpUsername').value.trim(),
             new_password: document.getElementById('fpNewPassword').value,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Reset failed');
         document.getElementById('loginIdentifier').value = data.username;
-        showRecoveryModal(
-          data.recovery_key,
-          'Password Reset Complete',
-          'Your password is updated and a NEW Recovery Key was generated. Save it before signing in.',
-          () => {
-            switchAuthTab('login');
-            setAuthBanner('Password updated! Sign in with your new password.', 'info');
-          }
-        );
+        document.getElementById('fpNewPassword').value = '';
+        switchAuthTab('login');
+        setAuthBanner('Password updated! Sign in with your new password.', 'info');
       } catch (err) {
         setAuthBanner(err.message, 'error');
       }
@@ -1375,7 +1300,6 @@
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            recovery_key: document.getElementById('fuKey').value.trim(),
             email: document.getElementById('fuEmail').value.trim(),
           }),
         });
@@ -1397,12 +1321,12 @@
     async function handleLogout() {
       try { await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
       records = [];
-      showAuthScreen({ has_admin: true, setup_code_required: true });
+      showAuthScreen({ has_admin: true });
       toast('Signed out');
     }
 
     function openNewAdminModal() {
-      ['naName', 'naUsername', 'naEmail', 'naPassword'].forEach(id => document.getElementById(id).value = '');
+      ['naUsername', 'naEmail', 'naPassword'].forEach(id => document.getElementById(id).value = '');
       document.getElementById('newAdminModal').classList.add('open');
     }
 
@@ -1412,7 +1336,6 @@
         const res = await apiFetch('/auth/register', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            full_name: document.getElementById('naName').value.trim(),
             username: document.getElementById('naUsername').value.trim(),
             email: document.getElementById('naEmail').value.trim(),
             password: document.getElementById('naPassword').value,
@@ -1422,16 +1345,7 @@
         if (!res.ok) throw new Error(data.detail || 'Could not add admin');
         closeModal('newAdminModal');
         loadAdmins();
-        showRecoveryModal(data.recovery_key, `Recovery Key for @${data.user.username}`, 'Share this one-time Recovery Key securely with the new admin.');
-      } catch (err) { toast(err.message); }
-    }
-
-    async function rotateMyRecoveryKey() {
-      try {
-        const res = await apiFetch('/auth/rotate-recovery-key', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Failed');
-        showRecoveryModal(data.recovery_key, 'New Recovery Key Ready', 'Your previous Recovery Key no longer works. Save this new one safely.');
+        toast(`Added @${data.user.username}`);
       } catch (err) { toast(err.message); }
     }
 

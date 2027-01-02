@@ -11,15 +11,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, Request, Response
 
-USERS_FILE = "users.json"
-SECRET_FILE = ".auth_secret"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+USERS_FILE = os.path.join(BASE_DIR, "users.json")
+SECRET_FILE = os.path.join(BASE_DIR, ".auth_secret")
 COOKIE_NAME = "markflow_session"
 SESSION_TTL_SECONDS = 14 * 24 * 3600  # 14 days
-_RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # No ambiguous 0/O/1/I
 
 # Simple in-memory rate limiter for auth failures: ip -> [timestamps]
 _FAILED_ATTEMPTS: Dict[str, List[float]] = {}
-_MAX_FAILS = 8
+_MAX_FAILS = 12
 _WINDOW_SECONDS = 120
 
 
@@ -64,18 +64,6 @@ def _verify_hash(value: str, stored: str) -> bool:
         return False
 
 
-def generate_recovery_key() -> str:
-    parts = [
-        "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(4))
-        for _ in range(3)
-    ]
-    return "MF-" + "-".join(parts)
-
-
-def _normalize_recovery_key(key: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", (key or "").upper())
-
-
 def _load_users() -> List[Dict[str, Any]]:
     if os.path.exists(USERS_FILE):
         try:
@@ -89,28 +77,27 @@ def _load_users() -> List[Dict[str, Any]]:
 
 
 def _save_users(users: List[Dict[str, Any]]) -> None:
-    with open(USERS_FILE, "w", encoding="utf-8") as f:
+    tmp_path = f"{USERS_FILE}.tmp.{os.getpid()}"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(users, f, indent=2)
+    os.replace(tmp_path, USERS_FILE)
 
 
 def seed_admin_from_env() -> None:
-    """Optionally seed the first admin from Render env vars if no admin exists."""
-    users = _load_users()
-    if users:
-        return
+    """Optionally seed an admin from Render env vars so it persists across restarts."""
     env_user = os.getenv("ADMIN_USERNAME", "").strip()
     env_pass = os.getenv("ADMIN_PASSWORD", "")
     if not env_user or len(env_pass) < 6:
         return
+    users = _load_users()
+    if any((u.get("username") or "").strip().lower() == env_user.lower() for u in users):
+        return
     env_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
-    env_name = os.getenv("ADMIN_NAME", "Administrator").strip() or "Administrator"
-    rec_key = os.getenv("ADMIN_RECOVERY_CODE", "").strip() or generate_recovery_key()
     users.append({
         "username": env_user,
         "email": env_email,
-        "full_name": env_name,
+        "full_name": env_user,
         "password_hash": _hash_value(env_pass),
-        "recovery_hash": _hash_value(_normalize_recovery_key(rec_key)),
         "token_version": 1,
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     })
@@ -193,8 +180,7 @@ def _check_rate_limit(request: Request) -> None:
 
 def _record_failure(request: Request) -> None:
     ip = _client_ip(request)
-    now = time.time()
-    _FAILED_ATTEMPTS.setdefault(ip, []).append(now)
+    _FAILED_ATTEMPTS.setdefault(ip, []).append(time.time())
 
 
 def _clear_failures(request: Request) -> None:
@@ -212,7 +198,7 @@ def get_current_user(request: Request) -> Optional[Dict[str, Any]]:
         return None
     username, token_version = parsed
     for u in _load_users():
-        if u.get("username", "").lower() == username.lower():
+        if (u.get("username") or "").strip().lower() == username.strip().lower():
             if int(u.get("token_version", 1)) == token_version:
                 return u
             return None
@@ -237,22 +223,7 @@ def auth_status_payload(request: Request) -> Dict[str, Any]:
         "has_admin": len(users) > 0,
         "authenticated": current is not None,
         "user": _public_user(current) if current else None,
-        "setup_code_required": len(users) > 0 and current is None,
     }
-
-
-def _env_recovery_matches(raw_key: str) -> bool:
-    env_code = os.getenv("ADMIN_RECOVERY_CODE", "").strip()
-    if not env_code or not raw_key:
-        return False
-    return hmac.compare_digest(_normalize_recovery_key(raw_key), _normalize_recovery_key(env_code))
-
-
-def _env_setup_matches(raw_code: str) -> bool:
-    env_code = os.getenv("ADMIN_SETUP_CODE", "").strip()
-    if not env_code or not raw_code:
-        return False
-    return hmac.compare_digest(raw_code.strip(), env_code)
 
 
 def register_admin(
@@ -260,47 +231,39 @@ def register_admin(
     username: str,
     password: str,
     email: str = "",
-    full_name: str = "",
-    setup_code: str = "",
-) -> Tuple[Dict[str, Any], str]:
+) -> Dict[str, Any]:
     _check_rate_limit(request)
     username = (username or "").strip()
     email = (email or "").strip().lower()
-    full_name = (full_name or "").strip()
 
     if not re.fullmatch(r"[A-Za-z0-9._-]{3,32}", username):
         raise HTTPException(
             status_code=400,
             detail="Username must be 3–32 characters (letters, numbers, dot, underscore, hyphen).",
         )
+    if not email or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
     if not password or len(password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
-    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
 
     users = _load_users()
-    current = get_current_user(request)
+    if any((u.get("username") or "").strip().lower() == username.lower() for u in users):
+        raise HTTPException(status_code=409, detail="That username is already taken. Please Sign In instead.")
+    if any((u.get("email") or "").strip().lower() == email for u in users):
+        raise HTTPException(status_code=409, detail="That email is already registered. Please Sign In instead.")
 
-
-    if any(u.get("username", "").lower() == username.lower() for u in users):
-        raise HTTPException(status_code=409, detail="That username is already taken.")
-    if email and any((u.get("email") or "").lower() == email for u in users):
-        raise HTTPException(status_code=409, detail="That email is already registered.")
-
-    recovery_key = generate_recovery_key()
     new_user = {
         "username": username,
         "email": email,
-        "full_name": full_name or username,
+        "full_name": username,
         "password_hash": _hash_value(password),
-        "recovery_hash": _hash_value(_normalize_recovery_key(recovery_key)),
         "token_version": 1,
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
     users.append(new_user)
     _save_users(users)
     _clear_failures(request)
-    return new_user, recovery_key
+    return new_user
 
 
 def authenticate_user(request: Request, identifier: str, password: str) -> Dict[str, Any]:
@@ -310,86 +273,75 @@ def authenticate_user(request: Request, identifier: str, password: str) -> Dict[
         raise HTTPException(status_code=400, detail="Enter both username/email and password.")
 
     users = _load_users()
+    if not users:
+        raise HTTPException(
+            status_code=404,
+            detail="No account found yet. If the server restarted on Free Tier, tap Sign Up to create your account again.",
+        )
+
+    matched_user = None
     for u in users:
-        if u.get("username", "").lower() == ident or (u.get("email") and u["email"].lower() == ident):
-            if _verify_hash(password, u.get("password_hash", "")):
-                _clear_failures(request)
-                return u
+        u_name = (u.get("username") or "").strip().lower()
+        u_email = (u.get("email") or "").strip().lower()
+        if u_name == ident or (u_email and u_email == ident):
+            matched_user = u
             break
 
-    _record_failure(request)
-    raise HTTPException(status_code=401, detail="Invalid username or password.")
+    if not matched_user:
+        _record_failure(request)
+        raise HTTPException(
+            status_code=404,
+            detail="Account not found. Check your username/email or tap Sign Up to create it.",
+        )
+
+    if not _verify_hash(password, matched_user.get("password_hash", "")):
+        _record_failure(request)
+        raise HTTPException(status_code=401, detail="Incorrect password. Please try again or use Forgot password.")
+
+    _clear_failures(request)
+    return matched_user
 
 
-def reset_password_with_recovery(
+def reset_password(
     request: Request,
-    username: str,
-    recovery_key: str,
+    identifier: str,
     new_password: str,
-) -> Tuple[Dict[str, Any], str]:
+) -> Dict[str, Any]:
     _check_rate_limit(request)
-    ident = (username or "").strip().lower()
+    ident = (identifier or "").strip().lower()
     if not ident:
         raise HTTPException(status_code=400, detail="Enter your username or email.")
-    if not recovery_key or not recovery_key.strip():
-        raise HTTPException(status_code=400, detail="Enter your Admin Recovery Key.")
     if not new_password or len(new_password) < 6:
         raise HTTPException(status_code=400, detail="New password must be at least 6 characters.")
 
     users = _load_users()
-    norm_key = _normalize_recovery_key(recovery_key)
     for u in users:
-        if u.get("username", "").lower() == ident or (u.get("email") and u["email"].lower() == ident):
-            matched = _env_recovery_matches(recovery_key) or _verify_hash(norm_key, u.get("recovery_hash", ""))
-            if not matched:
-                _record_failure(request)
-                raise HTTPException(status_code=401, detail="Incorrect Recovery Key for this account.")
-            new_recovery_key = generate_recovery_key()
+        u_name = (u.get("username") or "").strip().lower()
+        u_email = (u.get("email") or "").strip().lower()
+        if u_name == ident or (u_email and u_email == ident):
             u["password_hash"] = _hash_value(new_password)
-            u["recovery_hash"] = _hash_value(_normalize_recovery_key(new_recovery_key))
             u["token_version"] = int(u.get("token_version", 1)) + 1
             _save_users(users)
             _clear_failures(request)
-            return u, new_recovery_key
+            return u
 
     _record_failure(request)
-    raise HTTPException(status_code=404, detail="No admin account found with that username or email.")
+    raise HTTPException(status_code=404, detail="No account found with that username or email.")
 
 
-def recover_username_with_key(
-    request: Request,
-    recovery_key: str,
-    email: str = "",
-) -> str:
+def recover_username(request: Request, email: str) -> str:
     _check_rate_limit(request)
     email_norm = (email or "").strip().lower()
-    if not recovery_key or not recovery_key.strip():
-        raise HTTPException(status_code=400, detail="Enter your Admin Recovery Key.")
+    if not email_norm or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email_norm):
+        raise HTTPException(status_code=400, detail="Enter a valid registered email address.")
 
-    users = _load_users()
-    norm_key = _normalize_recovery_key(recovery_key)
-    env_match = _env_recovery_matches(recovery_key)
-
-    for u in users:
-        if email_norm and (u.get("email") or "").lower() != email_norm:
-            continue
-        if env_match or _verify_hash(norm_key, u.get("recovery_hash", "")):
+    for u in _load_users():
+        if (u.get("email") or "").strip().lower() == email_norm:
             _clear_failures(request)
             return u.get("username", "")
 
     _record_failure(request)
-    raise HTTPException(status_code=404, detail="Recovery Key did not match any admin account.")
-
-
-def rotate_recovery_key_for_user(username: str) -> str:
-    users = _load_users()
-    for u in users:
-        if u.get("username", "").lower() == (username or "").lower():
-            new_key = generate_recovery_key()
-            u["recovery_hash"] = _hash_value(_normalize_recovery_key(new_key))
-            _save_users(users)
-            return new_key
-    raise HTTPException(status_code=404, detail="Admin account not found.")
+    raise HTTPException(status_code=404, detail="No account found for that email address.")
 
 
 def list_admins_public() -> List[Dict[str, Any]]:
