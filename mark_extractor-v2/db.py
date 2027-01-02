@@ -3,6 +3,7 @@ import os
 import re
 import threading
 import uuid
+from io import BytesIO
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
@@ -11,6 +12,12 @@ try:
 except ImportError:
     psycopg = None
     dict_row = None
+
+try:
+    from PIL import Image, ImageOps
+except ImportError:
+    Image = None
+    ImageOps = None
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKSPACES_DIR = os.path.join(BASE_DIR, "workspaces")
@@ -324,14 +331,57 @@ def save_settings(username: str, settings: Dict[str, Any]) -> None:
             _atomic_write_json(path, settings)
 
 
+def _make_preview_thumbnail(
+    image_bytes: bytes,
+    mime_type: str,
+    ext: str,
+    max_side: int = 1000,
+    quality: int = 68,
+) -> Tuple[bytes, str, str]:
+    """Create a lightweight, readable JPEG preview thumbnail (~50-100 KB) for storage only.
+    Does NOT affect the full-resolution bytes sent to Gemini for mark extraction.
+    """
+    if Image is None or not image_bytes:
+        return image_bytes, mime_type, ext
+    try:
+        with Image.open(BytesIO(image_bytes)) as im:
+            im = ImageOps.exif_transpose(im)
+            if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+                rgba = im.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                bg.paste(rgba, mask=rgba.split()[-1])
+                im = bg
+            elif im.mode != "RGB":
+                im = im.convert("RGB")
+
+            w, h = im.size
+            longest = max(w, h)
+            if longest > max_side:
+                scale = max_side / longest
+                im = im.resize(
+                    (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+                    Image.Resampling.LANCZOS,
+                )
+
+            out = BytesIO()
+            im.save(out, format="JPEG", quality=quality, optimize=True)
+            thumb = out.getvalue()
+            if thumb and len(thumb) < len(image_bytes):
+                return thumb, "image/jpeg", ".jpg"
+    except Exception:
+        pass
+    return image_bytes, mime_type, ext
+
+
 # ---------------- Per-Admin Private Sheet Images ----------------
 def save_image(username: str, image_bytes: bytes, mime_type: str, ext: str) -> str:
-    """Save scanned sheet image privately for this admin and return its protected URL."""
+    """Save a compact preview thumbnail privately for this admin and return its protected URL."""
     init_db()
     key = _owner_key(username)
+    thumb_bytes, thumb_mime, thumb_ext = _make_preview_thumbnail(image_bytes, mime_type, ext)
     image_id = uuid.uuid4().hex
-    safe_ext = ext if ext in (".jpg", ".jpeg", ".png", ".webp") else ".jpg"
-    safe_mime = mime_type if (mime_type or "").startswith("image/") else "image/jpeg"
+    safe_ext = thumb_ext if thumb_ext in (".jpg", ".jpeg", ".png", ".webp") else ".jpg"
+    safe_mime = thumb_mime if (thumb_mime or "").startswith("image/") else "image/jpeg"
 
     if using_postgres():
         with _connect() as conn:
@@ -341,13 +391,32 @@ def save_image(username: str, image_bytes: bytes, mime_type: str, ext: str) -> s
                     INSERT INTO mf_images (image_id, owner_key, mime_type, ext, content)
                     VALUES (%s, %s, %s, %s, %s)
                     """,
-                    (image_id, key, safe_mime, safe_ext, image_bytes),
+                    (image_id, key, safe_mime, safe_ext, thumb_bytes),
                 )
     else:
         path = os.path.join(_user_uploads_dir(username), f"{image_id}{safe_ext}")
         with open(path, "wb") as f:
-            f.write(image_bytes)
+            f.write(thumb_bytes)
     return f"/media/{image_id}"
+
+
+def delete_all_images(username: str) -> None:
+    """Delete all stored preview thumbnails for this admin (used on Clear All)."""
+    init_db()
+    key = _owner_key(username)
+    if using_postgres():
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM mf_images WHERE owner_key = %s", (key,))
+        return
+    uploads = _user_uploads_dir(username)
+    try:
+        for fname in os.listdir(uploads):
+            fpath = os.path.join(uploads, fname)
+            if os.path.isfile(fpath):
+                os.remove(fpath)
+    except Exception:
+        pass
 
 
 def load_image(username: str, image_id: str) -> Optional[Tuple[bytes, str]]:

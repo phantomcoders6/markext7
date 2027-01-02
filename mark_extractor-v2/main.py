@@ -422,6 +422,7 @@ def clear_records(current_user: dict = Depends(auth.require_admin)):
     owner = _owner_of(current_user)
     LAST_DELETED_BY_USER[owner] = None
     _save_records(current_user, [])
+    db.delete_all_images(owner)
     return {"status": "cleared"}
 
 
